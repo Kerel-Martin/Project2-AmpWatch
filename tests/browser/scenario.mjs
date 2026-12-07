@@ -34,6 +34,9 @@ export async function scenario(page, check, size) {
   check((await page.text('#sum-provider')) === 'Test generator', 'A1 provider shown');
   check(!(await page.visible('#setup-form')), 'A1 setup form hidden after save');
 
+  // ---- R2: monthly bill ----
+  check((await page.text('#sum-bill')) === '60.00 USD', 'A5 5 A x 12 USD shows a 60.00 USD bill');
+
   await page.reload();
   check((await page.text('#sum-provider')) === 'Test generator', 'A3 subscription still there after reload');
 
@@ -42,6 +45,29 @@ export async function scenario(page, check, size) {
   await page.fill('#amps', '10');
   await page.click('#save-btn');
   check((await page.text('#sum-amps')).startsWith('10'), 'A4 edited amps shown');
+  check((await page.text('#sum-bill')) === '120.00 USD', 'A4/A5 bill uses the edited amps');
+
+  await page.click('#edit-btn');
+  await page.fill('#amps', '2.5');
+  await page.fill('#pricePerAmp', '3.33');
+  await page.click('#save-btn');
+  check((await page.text('#sum-bill')) === '8.33 USD', 'A6 2.5 x 3.33 USD shows 8.33 USD');
+  check((await page.text('#sum-price')) === '3.33 USD', 'price per amp shown as entered');
+
+  await page.click('#edit-btn');
+  await page.fill('#amps', '60');
+  await page.fill('#pricePerAmp', '9000000');
+  await page.fill('#currency', 'LBP');
+  await page.click('#save-btn');
+  check((await page.text('#sum-bill')) === '540,000,000 LBP', 'A6 LBP bill in whole pounds');
+  check(await page.noSidewaysScroll(), 'no sideways scroll with a large LBP bill');
+  await page.screenshot(`${size}-4-lbp-bill`);
+
+  await page.click('#edit-btn');
+  await page.fill('#amps', '10');
+  await page.fill('#pricePerAmp', '12');
+  await page.fill('#currency', 'USD');
+  await page.click('#save-btn');
   check(await page.noSidewaysScroll(), 'no sideways scroll on the summary');
   await page.screenshot(`${size}-3-summary`);
 }

@@ -66,6 +66,25 @@
       ' ' + currency;
   }
 
+  // Price per amp as stored, never rounded (only bill amounts are rounded, A6).
+  function formatPrice(price, currency) {
+    return price.toLocaleString('en-US', {
+      minimumFractionDigits: decimalsFor(currency), maximumFractionDigits: 6,
+    }) + ' ' + currency;
+  }
+
+  // R2: monthly bill = amps x price per amp, rounded for the currency (A5, A6).
+  // Returns null when there is no valid subscription.
+  function monthlyBill(subscription) {
+    if (!isObject(subscription)) return null;
+    var amps = subscription.amps;
+    var price = subscription.pricePerAmp;
+    if (typeof amps !== 'number' || !isFinite(amps) || amps <= 0) return null;
+    if (typeof price !== 'number' || !isFinite(price) || price <= 0) return null;
+    if (CURRENCIES.indexOf(subscription.currency) === -1) return null;
+    return roundMoney(amps * price, subscription.currency);
+  }
+
   // ---------- state ----------
 
   function createEmptyState() {
@@ -135,7 +154,7 @@
   }
 
   function isValidSubscription(s) {
-    if (!isObject(s)) return false;
+    if (!isObject(s) || typeof s.provider !== 'string') return false;
     var check = validateSubscription({
       provider: s.provider, amps: String(s.amps), pricePerAmp: String(s.pricePerAmp),
       currency: s.currency, billingDay: String(s.billingDay),
@@ -171,6 +190,8 @@
     todayFrom: todayFrom,
     roundMoney: roundMoney,
     formatMoney: formatMoney,
+    formatPrice: formatPrice,
+    monthlyBill: monthlyBill,
     createEmptyState: createEmptyState,
     validateSubscription: validateSubscription,
     saveSubscription: saveSubscription,

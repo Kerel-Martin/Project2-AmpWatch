@@ -47,7 +47,8 @@
 
     $('sum-provider').textContent = sub.provider;
     $('sum-amps').textContent = String(sub.amps) + ' A';
-    $('sum-price').textContent = AW.formatMoney(sub.pricePerAmp, sub.currency);
+    $('sum-price').textContent = AW.formatPrice(sub.pricePerAmp, sub.currency);
+    $('sum-bill').textContent = AW.formatMoney(AW.monthlyBill(sub), sub.currency);
     $('sum-day').textContent = 'Day ' + sub.billingDay;
   }
 

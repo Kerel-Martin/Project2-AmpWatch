@@ -119,6 +119,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .facts div { min-width: 0; }
 .facts dt { color: var(--muted); font-size: 0.85rem; }
 .facts dd { margin: 0; font-weight: 600; }
+.facts .fact-bill { grid-column: 1 / -1; }
+.facts .fact-bill dd { font-size: 1.6rem; color: var(--accent); }
 
 .banner { border-radius: var(--radius); padding: 10px 12px; margin: 0 0 14px; }
 .banner-error { background: var(--danger-bg); color: var(--danger); }

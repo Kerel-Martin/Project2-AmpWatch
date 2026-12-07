@@ -277,6 +277,19 @@ describe('R1 Set up the subscription', () => {
     assert.deepEqual(restored.subscription, state.subscription);
   });
 
+  test('test_A3_stored_provider_not_a_string_starts_empty', () => {
+    // Given a stored subscription whose provider is not a string ({} or 123)
+    for (const badProvider of [{}, 123]) {
+      const state = savedState([testPayment()]);
+      state.subscription.provider = badProvider;
+      const raw = AW.serializeState(state);
+      // When parsed
+      // Then it does not throw and the app starts empty
+      assert.doesNotThrow(() => AW.parseState(raw), String(badProvider));
+      assert.deepEqual(AW.parseState(raw), AW.createEmptyState(), JSON.stringify(badProvider));
+    }
+  });
+
   // ---------- A4 ----------
 
   test('test_A4_edit_uses_new_values_and_keeps_recorded_payments', () => {
@@ -330,5 +343,104 @@ describe('R1 Set up the subscription', () => {
     // Then the old state is unchanged and payments are a new array
     assert.deepEqual(state, before);
     assert.notEqual(next.payments, state.payments);
+  });
+});
+
+// =====================================================================
+describe('R2 Monthly bill', () => {
+
+  // Builds a subscription object directly (as stored), for monthlyBill.
+  function sub(amps, pricePerAmp, currency) {
+    return { provider: 'Test generator', amps, pricePerAmp, currency, billingDay: 15 };
+  }
+
+  // ---------- A5 ----------
+
+  test('test_A5_bill_is_amps_times_price', () => {
+    // Given a saved subscription of 5 amps at 12 USD per amp
+    const state = savedState([]);
+    // When the monthly bill is calculated
+    const bill = AW.monthlyBill(state.subscription);
+    // Then it is 60 USD and shown as "60.00 USD"
+    assert.equal(bill, 60);
+    assert.equal(AW.formatMoney(bill, 'USD'), '60.00 USD');
+  });
+
+  test('test_A5_decimal_amps_bill', () => {
+    // Given 2.5 amps at 10 USD / When billed / Then the bill is 25
+    assert.equal(AW.monthlyBill(sub(2.5, 10, 'USD')), 25);
+  });
+
+  test('test_A5_bill_uses_new_values_after_edit', () => {
+    // Given a saved subscription of 5 A x 12 USD (bill 60)
+    const state = savedState([]);
+    assert.equal(AW.monthlyBill(state.subscription), 60);
+    // When the user saves new values (6 A x 15 USD)
+    const r = AW.validateSubscription(validForm({ amps: '6', pricePerAmp: '15' }));
+    const next = AW.saveSubscription(state, r.value, TODAY);
+    // Then the bill uses the new values
+    assert.equal(AW.monthlyBill(next.subscription), 90);
+    assert.equal(AW.formatMoney(AW.monthlyBill(next.subscription), 'USD'), '90.00 USD');
+  });
+
+  test('test_A5_bill_is_null_without_a_valid_subscription', () => {
+    // Given no subscription or an invalid one
+    const bad = [
+      null, undefined, {}, 'text', 42,
+      sub(0, 12, 'USD'), sub(-5, 12, 'USD'),
+      sub(5, 0, 'USD'), sub(5, -1, 'USD'),
+      sub(NaN, 12, 'USD'), sub(5, Infinity, 'USD'), sub('5', 12, 'USD'),
+      sub(5, 12, 'EUR'), sub(5, 12, undefined),
+    ];
+    for (const s of bad) {
+      // When billed / Then there is no bill (null), never a crash
+      assert.equal(AW.monthlyBill(s), null, JSON.stringify(s));
+    }
+  });
+
+  // ---------- A6 ----------
+
+  test('test_A6_usd_bill_rounded_to_2_decimals', () => {
+    // Given 2.5 amps at 3.33 USD (raw 8.325)
+    // When billed / Then the bill is exactly 8.33 and shown with 2 decimals
+    const bill = AW.monthlyBill(sub(2.5, 3.33, 'USD'));
+    assert.equal(bill, 8.33);
+    assert.equal(AW.formatMoney(bill, 'USD'), '8.33 USD');
+  });
+
+  test('test_A6_usd_float_noise_removed', () => {
+    // Given 3 amps at 0.1 USD (raw 0.30000000000000004)
+    // When billed / Then the bill is exactly 0.3
+    const bill = AW.monthlyBill(sub(3, 0.1, 'USD'));
+    assert.equal(bill, 0.3);
+    assert.equal(AW.formatMoney(bill, 'USD'), '0.30 USD');
+  });
+
+  test('test_A6_lbp_bill_rounded_to_whole_pounds_half_up', () => {
+    // Given LBP subscriptions whose raw bill has a fraction
+    // When billed / Then they round half up to whole pounds
+    const up = AW.monthlyBill(sub(2.5, 450001, 'LBP'));        // raw 1125002.5
+    assert.equal(up, 1125003);
+    const down = AW.monthlyBill(sub(1.5, 333333, 'LBP'));      // raw 499999.5
+    assert.equal(down, 500000);
+    // and formatMoney shows no decimals
+    assert.equal(AW.formatMoney(up, 'LBP'), '1,125,003 LBP');
+    assert.equal(AW.formatMoney(down, 'LBP'), '500,000 LBP');
+  });
+
+  test('test_A6_large_lbp_bill', () => {
+    // Given 60 amps at 9,000,000 LBP / When billed / Then 540,000,000 LBP
+    const bill = AW.monthlyBill(sub(60, 9000000, 'LBP'));
+    assert.equal(bill, 540000000);
+    assert.equal(AW.formatMoney(bill, 'LBP'), '540,000,000 LBP');
+  });
+
+  test('test_A6_price_per_amp_is_shown_unrounded', () => {
+    // Given prices per amp as stored
+    // When formatted / Then they are never rounded (USD at least 2 decimals, LBP 0)
+    assert.equal(AW.formatPrice(0.125, 'USD'), '0.125 USD');
+    assert.equal(AW.formatPrice(12, 'USD'), '12.00 USD');
+    assert.equal(AW.formatPrice(4500.5, 'LBP'), '4,500.5 LBP');
+    assert.equal(AW.formatPrice(450000, 'LBP'), '450,000 LBP');
   });
 });
