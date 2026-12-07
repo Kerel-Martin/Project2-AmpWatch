@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmpWatch: Generator Bill Tracker</title>
+  <meta name="description" content="Track your generator subscription: monthly bill, next due date and payment history. Saved only in your browser.">
+  <meta name="theme-color" content="#1f4e79">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>AmpWatch</h1>
+    <p class="tagline">Your generator bill, tracked.</p>
+  </header>
+
+  <main>
+    <!-- R1: setup / edit -->
+    <section id="setup" class="card" hidden>
+      <h2 id="setup-title">Set up your generator subscription</h2>
+      <form id="setup-form" novalidate>
+        <div class="field">
+          <label for="provider">Provider nickname</label>
+          <input id="provider" name="provider" type="text" maxlength="40" autocomplete="off"
+                 placeholder="e.g. Building generator" aria-describedby="provider-error">
+          <p class="error" id="provider-error" role="alert"></p>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="amps">Amps</label>
+            <input id="amps" name="amps" type="text" inputmode="decimal" placeholder="5"
+                   aria-describedby="amps-error">
+            <p class="error" id="amps-error" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="price">Price per amp</label>
+            <input id="price" name="price" type="text" inputmode="decimal" placeholder="12"
+                   aria-describedby="price-error">
+            <p class="error" id="price-error" role="alert"></p>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="currency">Currency</label>
+            <select id="currency" name="currency" aria-describedby="currency-error">
+              <option value="USD">USD ($)</option>
+              <option value="LBP">LBP (pounds)</option>
+            </select>
+            <p class="error" id="currency-error" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="billingDay">Billing day (1–31)</label>
+            <input id="billingDay" name="billingDay" type="text" inputmode="numeric" placeholder="5"
+                   aria-describedby="billingDay-error">
+            <p class="error" id="billingDay-error" role="alert"></p>
+          </div>
+        </div>
+        <p class="preview" id="bill-preview" aria-live="polite"></p>
+        <div class="actions">
+          <button type="submit" class="primary" id="save-btn">Save subscription</button>
+          <button type="button" class="ghost" id="cancel-edit" hidden>Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- R2, R3: summary -->
+    <section id="summary" class="card" hidden>
+      <div class="summary-head">
+        <div>
+          <h2 id="sum-provider"></h2>
+          <p class="muted" id="sum-detail"></p>
+        </div>
+        <button type="button" class="ghost small" id="edit-btn">Edit</button>
+      </div>
+      <p class="bill"><span class="muted">Monthly bill</span> <strong id="sum-bill"></strong></p>
+      <div class="due" id="sum-due"></div>
+      <p class="overdue" id="sum-overdue" role="status" hidden></p>
+    </section>
+
+    <!-- R4: mark as paid -->
+    <section id="pay" class="card" hidden>
+      <h2>Mark a month as paid</h2>
+      <form id="pay-form" novalidate>
+        <div class="row">
+          <div class="field">
+            <label for="pay-month">Month</label>
+            <select id="pay-month" name="month"></select>
+          </div>
+          <div class="field">
+            <label for="pay-amount">Amount (<span id="pay-currency"></span>)</label>
+            <input id="pay-amount" name="amount" type="text" inputmode="decimal">
+          </div>
+        </div>
+        <p class="error" id="pay-error" role="alert"></p>
+        <button type="submit" class="primary" id="pay-btn">Mark as paid</button>
+        <p class="success" id="pay-success" role="status"></p>
+      </form>
+    </section>
+
+    <!-- R5: history -->
+    <section id="history" class="card" hidden>
+      <h2>Payment history</h2>
+      <div class="totals">
+        <div><span class="muted">Paid in <span id="tot-year-label"></span></span><strong id="tot-year"></strong></div>
+        <div><span class="muted">Paid overall</span><strong id="tot-all"></strong></div>
+      </div>
+      <p class="muted" id="history-empty">No payments yet.</p>
+      <ul class="history" id="history-list"></ul>
+    </section>
+
+    <!-- R6: privacy and reset -->
+    <section id="danger" class="card quiet" hidden>
+      <p class="muted">Your data is saved only in this browser on this device. Nothing is sent anywhere.</p>
+      <button type="button" class="ghost danger-btn" id="reset-btn">Delete all data</button>
+      <div class="confirm" id="reset-confirm" hidden>
+        <p>Delete the subscription and all payments? This cannot be undone.</p>
+        <button type="button" class="danger" id="reset-yes">Yes, delete everything</button>
+        <button type="button" class="ghost" id="reset-no">Cancel</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>AmpWatch · CCE/MTE 395 Project 2 · No login, no tracking, data stays on your device.</p>
+  </footer>
+
+  <script src="js/logic.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
