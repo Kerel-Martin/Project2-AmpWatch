@@ -189,7 +189,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .pay-list li:first-child { border-top: 0; padding-top: 4px; }
 .pay-info { min-width: 0; flex: 1 1 160px; }
 .pay-month { font-weight: 600; white-space: nowrap; }
-.pay-amount { font-weight: 600; color: var(--ok); white-space: nowrap; }
+/* Phones: amount on its own line under the month, never a stray "·". */
+.pay-amount { display: block; font-weight: 600; color: var(--ok); white-space: nowrap; }
 .pay-date { display: block; color: var(--muted); font-size: 0.85rem; }
 
 .totals {
@@ -219,4 +220,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .facts { grid-template-columns: repeat(4, 1fr); gap: 14px 16px; }
   .facts.totals { grid-template-columns: 1fr 1fr; }
+  /* Room for month and amount on one line: join them with a dot that
+     screen readers skip (alt text ""). */
+  .pay-amount { display: inline; }
+  .pay-amount::before { content: "·"; content: "·" / ""; margin: 0 6px 0 2px; color: var(--muted); font-weight: 400; }
 }

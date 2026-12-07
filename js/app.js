@@ -160,11 +160,14 @@
       month.textContent = AW.formatMonth(p.month);
       var amount = document.createElement('span');
       amount.className = 'pay-amount';
-      amount.textContent = ' · ' + AW.formatMoney(p.amount, p.currency);
+      // No separator in the text: CSS stacks it on phones and adds a
+      // dot on wider screens, so a wrapped line never starts with "·".
+      amount.textContent = AW.formatMoney(p.amount, p.currency);
       var date = document.createElement('span');
       date.className = 'pay-date';
       date.textContent = 'Paid on ' + AW.formatDate(p.paidOn);
       info.appendChild(month);
+      info.appendChild(document.createTextNode(' ')); // screen readers: "January 2027 120.00 USD"
       info.appendChild(amount);
       info.appendChild(date);
       var del = document.createElement('button');

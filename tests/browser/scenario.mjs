@@ -136,7 +136,7 @@ export async function scenario(page, check, size) {
   const monthIdx = (label) => { const [name, y] = label.split(' '); return Number(y) * 12 + MONTHS.indexOf(name); };
   const rowsInfo = () => page.eval(`[...document.querySelectorAll('#payment-list li')].map(li => ({
     month: li.querySelector('.pay-month').textContent,
-    amount: li.querySelector('.pay-amount').textContent.replace(/^ · /, ''),
+    amount: li.querySelector('.pay-amount').textContent,
     date: li.querySelector('.pay-date').textContent }))`);
 
   check(await page.visible('#payment-totals'), 'A17 totals shown once there is a payment');
@@ -164,6 +164,18 @@ export async function scenario(page, check, size) {
   const overallLines = await page.eval(`[...document.querySelectorAll('#totals-overall .total-line')].map(s => s.textContent)`);
   check(JSON.stringify(overallLines) === JSON.stringify(['240.00 USD', '1,000,000 LBP']), `A17 overall per currency (${overallLines.join(' / ')})`);
   check(await page.noSidewaysScroll(), 'no sideways scroll with two currencies');
+  // The amount never wraps onto a line that starts with "·": on phones it sits
+  // on its own line under the month, on wider screens beside it.
+  const layout = await page.eval(`[...document.querySelectorAll('#payment-list li')].map(li => {
+    const m = li.querySelector('.pay-month').getBoundingClientRect();
+    const a = li.querySelector('.pay-amount').getBoundingClientRect();
+    return { text: li.querySelector('.pay-amount').textContent, stacked: a.top >= m.bottom - 1,
+      sameLine: Math.abs(a.top - m.top) < 4, alignedLeft: Math.abs(a.left - m.left) < 1, oneLine: a.height < 40 };
+  })`);
+  const narrow = (await page.eval('window.innerWidth')) < 600;
+  check(layout.every((r) => !r.text.trim().startsWith('·') && r.oneLine), 'payment amount text has no leading dot and does not wrap');
+  check(layout.every((r) => (narrow ? r.stacked && r.alignedLeft : r.sameLine)),
+    narrow ? 'phone: amount on its own line under the month' : 'laptop: amount beside the month');
   await page.screenshot(`${size}-7-history`);
 
   // ---- R6: privacy and reset ----
