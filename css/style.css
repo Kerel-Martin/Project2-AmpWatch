@@ -121,9 +121,22 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .facts dd { margin: 0; font-weight: 600; }
 .facts .fact-bill { grid-column: 1 / -1; }
 .facts .fact-bill dd { font-size: 1.6rem; color: var(--accent); }
+.facts .fact-due { grid-column: 1 / -1; }
+.facts .fact-due dd { font-size: 1.15rem; }
+.due-label {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 0.9rem;
+}
+.due-label.is-today { background: var(--warn-bg); color: var(--warn); }
 
 .banner { border-radius: var(--radius); padding: 10px 12px; margin: 0 0 14px; }
 .banner-error { background: var(--danger-bg); color: var(--danger); }
+.banner-warn { background: var(--warn-bg); color: var(--warn); font-weight: 600; border-left: 4px solid var(--warn); }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

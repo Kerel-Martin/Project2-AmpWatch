@@ -444,3 +444,355 @@ describe('R2 Monthly bill', () => {
     assert.equal(AW.formatPrice(450000, 'LBP'), '450,000 LBP');
   });
 });
+
+// =====================================================================
+describe('R3 Next due date', () => {
+
+  // Builds a subscription object directly (as stored).
+  function sub(billingDay, createdOn) {
+    return {
+      provider: 'Test generator', amps: 5, pricePerAmp: 12, currency: 'USD',
+      billingDay, createdOn: createdOn || { y: 2026, m: 0, d: 1 },
+    };
+  }
+
+  function pay(y, m, id) {
+    return {
+      id: id || ('p-' + y + '-' + m), month: { y, m }, amount: 60, currency: 'USD',
+      paidOn: { y, m, d: 1 },
+    };
+  }
+
+  // ---------- A7 ----------
+
+  test('test_A7_before_billing_day_due_this_month', () => {
+    // Given billing day 15 and today 7 Dec 2026
+    // When the next due date is calculated
+    const r = AW.nextDue({ y: 2026, m: 11, d: 7 }, sub(15), []);
+    // Then it is 15 Dec 2026
+    assert.deepEqual(r.date, { y: 2026, m: 11, d: 15 });
+    assert.deepEqual(r.month, { y: 2026, m: 11 });
+    assert.equal(r.daysUntil, 8);
+  });
+
+  test('test_A7_on_billing_day_due_today', () => {
+    // Given billing day 7 and today 7 Dec 2026
+    // When calculated / Then it is today
+    const r = AW.nextDue({ y: 2026, m: 11, d: 7 }, sub(7), []);
+    assert.deepEqual(r.date, { y: 2026, m: 11, d: 7 });
+    assert.equal(r.daysUntil, 0);
+  });
+
+  test('test_A7_after_billing_day_due_next_month', () => {
+    // Given billing day 5 and today 7 Nov 2026
+    // When calculated / Then it is 5 Dec 2026
+    const r = AW.nextDue({ y: 2026, m: 10, d: 7 }, sub(5), []);
+    assert.deepEqual(r.date, { y: 2026, m: 11, d: 5 });
+    assert.deepEqual(r.month, { y: 2026, m: 11 });
+  });
+
+  test('test_A7_december_rolls_over_to_january_next_year', () => {
+    // Given billing day 5 and today 20 Dec 2026
+    // When calculated / Then it is 5 Jan 2027
+    const r = AW.nextDue({ y: 2026, m: 11, d: 20 }, sub(5), []);
+    assert.deepEqual(r.date, { y: 2027, m: 0, d: 5 });
+    assert.deepEqual(r.month, { y: 2027, m: 0 });
+    assert.equal(r.daysUntil, 16);
+  });
+
+  test('test_A7_addMonths_handles_year_boundaries', () => {
+    // Given months at year edges / When moved / Then the year changes correctly
+    assert.deepEqual(AW.addMonths({ y: 2026, m: 11 }, 1), { y: 2027, m: 0 });
+    assert.deepEqual(AW.addMonths({ y: 2027, m: 0 }, -1), { y: 2026, m: 11 });
+    assert.deepEqual(AW.addMonths({ y: 2026, m: 5 }, 0), { y: 2026, m: 5 });
+    assert.deepEqual(AW.addMonths({ y: 2026, m: 0 }, 25), { y: 2028, m: 1 });
+    assert.deepEqual(AW.addMonths({ y: 2026, m: 0 }, -13), { y: 2024, m: 11 });
+  });
+
+  test('test_A7_compareDates_orders_dates', () => {
+    // Given pairs of dates / When compared / Then the sign shows the order
+    assert.ok(AW.compareDates({ y: 2026, m: 0, d: 1 }, { y: 2026, m: 0, d: 2 }) < 0);
+    assert.ok(AW.compareDates({ y: 2027, m: 0, d: 1 }, { y: 2026, m: 11, d: 31 }) > 0);
+    assert.ok(AW.compareDates({ y: 2026, m: 2, d: 1 }, { y: 2026, m: 1, d: 28 }) > 0);
+    assert.equal(AW.compareDates({ y: 2026, m: 4, d: 9 }, { y: 2026, m: 4, d: 9 }), 0);
+  });
+
+  // ---------- A8 ----------
+
+  test('test_A8_day_31_in_30_day_months_is_30', () => {
+    // Given billing day 31 / When April, June, September, November / Then the 30th
+    for (const m of [3, 5, 8, 10]) {
+      assert.deepEqual(AW.dueDateFor(2026, m, 31), { y: 2026, m, d: 30 }, 'month ' + m);
+    }
+  });
+
+  test('test_A8_day_31_in_31_day_months_stays_31', () => {
+    // Given billing day 31 / When January, March, December / Then the 31st
+    for (const m of [0, 2, 11]) {
+      assert.deepEqual(AW.dueDateFor(2026, m, 31), { y: 2026, m, d: 31 });
+    }
+  });
+
+  test('test_A8_february_non_leap_is_28', () => {
+    // Given billing days 29, 30, 31 / When February of 2026, 2027, 2100 / Then the 28th
+    for (const y of [2026, 2027, 2100]) {
+      for (const day of [29, 30, 31]) {
+        assert.deepEqual(AW.dueDateFor(y, 1, day), { y, m: 1, d: 28 }, y + ' day ' + day);
+      }
+    }
+  });
+
+  test('test_A8_february_leap_year_is_29', () => {
+    // Given February 2028 (leap) / When billing day 31 or 29 / Then the 29th
+    assert.deepEqual(AW.dueDateFor(2028, 1, 31), { y: 2028, m: 1, d: 29 });
+    assert.deepEqual(AW.dueDateFor(2028, 1, 29), { y: 2028, m: 1, d: 29 });
+    assert.deepEqual(AW.dueDateFor(2000, 1, 30), { y: 2000, m: 1, d: 29 });
+  });
+
+  test('test_A8_short_billing_day_unchanged', () => {
+    // Given billing day 28 or 1 / When February / Then unchanged
+    assert.deepEqual(AW.dueDateFor(2026, 1, 28), { y: 2026, m: 1, d: 28 });
+    assert.deepEqual(AW.dueDateFor(2026, 1, 1), { y: 2026, m: 1, d: 1 });
+  });
+
+  test('test_A7_A8_today_30_jan_day_31_due_31_jan', () => {
+    // Given billing day 31 and today 30 Jan 2026
+    // When calculated / Then 31 Jan 2026, tomorrow
+    const r = AW.nextDue({ y: 2026, m: 0, d: 30 }, sub(31), []);
+    assert.deepEqual(r.date, { y: 2026, m: 0, d: 31 });
+    assert.equal(r.daysUntil, 1);
+  });
+
+  test('test_A7_A8_today_1_feb_2026_day_31_due_28_feb', () => {
+    // Given billing day 31 and today 1 Feb 2026
+    // When calculated / Then 28 Feb 2026
+    const r = AW.nextDue({ y: 2026, m: 1, d: 1 }, sub(31), []);
+    assert.deepEqual(r.date, { y: 2026, m: 1, d: 28 });
+    assert.equal(r.daysUntil, 27);
+  });
+
+  test('test_A7_A8_after_clamped_day_moves_to_next_month', () => {
+    // Given billing day 31 and today 30 Apr 2026 (due 30 Apr) / Then due today
+    assert.deepEqual(AW.nextDue({ y: 2026, m: 3, d: 30 }, sub(31), []).date, { y: 2026, m: 3, d: 30 });
+    // Given today 1 Mar 2026 after the 28 Feb due date / Then 31 Mar
+    assert.deepEqual(AW.nextDue({ y: 2026, m: 2, d: 1 }, sub(31), []).date, { y: 2026, m: 2, d: 31 });
+  });
+
+  // ---------- A9 ----------
+
+  test('test_A9_due_today_is_zero_days_and_label_due_today', () => {
+    // Given today is the billing day
+    const r = AW.nextDue({ y: 2026, m: 11, d: 5 }, sub(5), []);
+    // When the days are shown / Then 0 and "Due today"
+    assert.equal(r.daysUntil, 0);
+    assert.equal(AW.dueLabel(r.daysUntil), 'Due today');
+  });
+
+  test('test_A9_days_between_1_jan_and_31_jan_is_30', () => {
+    // Given today 1 Jan 2026 and billing day 31
+    const r = AW.nextDue({ y: 2026, m: 0, d: 1 }, sub(31), []);
+    // When calculated / Then 30 days
+    assert.equal(r.daysUntil, 30);
+    assert.equal(AW.daysBetween({ y: 2026, m: 0, d: 1 }, { y: 2026, m: 0, d: 31 }), 30);
+  });
+
+  test('test_A9_daysBetween_across_months_years_and_dst', () => {
+    // Given spans across month, year, leap day and a DST change
+    // When counted / Then whole days
+    assert.equal(AW.daysBetween({ y: 2026, m: 11, d: 20 }, { y: 2027, m: 0, d: 5 }), 16);
+    assert.equal(AW.daysBetween({ y: 2028, m: 1, d: 28 }, { y: 2028, m: 2, d: 1 }), 2);
+    assert.equal(AW.daysBetween({ y: 2026, m: 2, d: 28 }, { y: 2026, m: 2, d: 30 }), 2);
+    assert.equal(AW.daysBetween({ y: 2026, m: 0, d: 5 }, { y: 2026, m: 0, d: 5 }), 0);
+    assert.equal(AW.daysBetween({ y: 2026, m: 0, d: 6 }, { y: 2026, m: 0, d: 5 }), -1);
+  });
+
+  test('test_A9_labels', () => {
+    // Given day counts / When labelled / Then the agreed text
+    assert.equal(AW.dueLabel(0), 'Due today');
+    assert.equal(AW.dueLabel(1), 'Due tomorrow');
+    assert.equal(AW.dueLabel(2), 'Due in 2 days');
+    assert.equal(AW.dueLabel(30), 'Due in 30 days');
+  });
+
+  test('test_A9_formatDate_and_formatMonth', () => {
+    // Given dates / When formatted / Then readable text without time zones
+    assert.equal(AW.formatDate({ y: 2027, m: 0, d: 5 }), '5 January 2027');
+    assert.equal(AW.formatDate({ y: 2028, m: 1, d: 29 }), '29 February 2028');
+    assert.equal(AW.formatMonth({ y: 2027, m: 0 }), 'January 2027');
+    assert.equal(AW.formatMonth({ y: 2026, m: 11 }), 'December 2026');
+  });
+
+  // ---------- A10 ----------
+
+  test('test_A10_this_month_paid_moves_to_next_month', () => {
+    // Given billing day 15, today 7 Dec 2026, December paid
+    const r = AW.nextDue({ y: 2026, m: 11, d: 7 }, sub(15), [pay(2026, 11)]);
+    // When calculated / Then 15 Jan 2027
+    assert.deepEqual(r.date, { y: 2027, m: 0, d: 15 });
+    assert.deepEqual(r.month, { y: 2027, m: 0 });
+    assert.equal(r.daysUntil, 39);
+  });
+
+  test('test_A10_three_months_paid_across_year_boundary', () => {
+    // Given billing day 5, today 1 Nov 2026, Nov, Dec 2026 and Jan 2027 paid
+    const payments = [pay(2027, 0), pay(2026, 10), pay(2026, 11)];
+    // When calculated / Then 5 Feb 2027
+    const r = AW.nextDue({ y: 2026, m: 10, d: 1 }, sub(5), payments);
+    assert.deepEqual(r.date, { y: 2027, m: 1, d: 5 });
+  });
+
+  test('test_A10_past_month_payment_does_not_move_due_date', () => {
+    // Given billing day 15, today 7 Dec 2026, only October paid
+    const r = AW.nextDue({ y: 2026, m: 11, d: 7 }, sub(15), [pay(2026, 9)]);
+    // When calculated / Then still 15 Dec 2026
+    assert.deepEqual(r.date, { y: 2026, m: 11, d: 15 });
+  });
+
+  test('test_A10_december_paid_on_1_dec_moves_to_5_jan', () => {
+    // Given billing day 5, December 2026 paid on 1 Dec, today 1 Dec
+    const p = pay(2026, 11);
+    p.paidOn = { y: 2026, m: 11, d: 1 };
+    const r = AW.nextDue({ y: 2026, m: 11, d: 1 }, sub(5), [p]);
+    // When calculated / Then 5 Jan 2027
+    assert.deepEqual(r.date, { y: 2027, m: 0, d: 5 });
+    assert.equal(r.daysUntil, 35);
+  });
+
+  test('test_A10_paid_month_uses_clamped_day_in_next_month', () => {
+    // Given billing day 31, today 10 Jan 2026, January paid
+    // When calculated / Then 28 Feb 2026
+    const r = AW.nextDue({ y: 2026, m: 0, d: 10 }, sub(31), [pay(2026, 0)]);
+    assert.deepEqual(r.date, { y: 2026, m: 1, d: 28 });
+  });
+
+  test('test_A10_isMonthPaid', () => {
+    // Given payments / When checked / Then only matching months are paid
+    const payments = [pay(2026, 11)];
+    assert.equal(AW.isMonthPaid(payments, { y: 2026, m: 11 }), true);
+    assert.equal(AW.isMonthPaid(payments, { y: 2027, m: 11 }), false);
+    assert.equal(AW.isMonthPaid(payments, { y: 2026, m: 10 }), false);
+    // and missing or non-array payments are never paid
+    for (const bad of [undefined, null, 'x', {}, 42]) {
+      assert.equal(AW.isMonthPaid(bad, { y: 2026, m: 11 }), false, String(bad));
+    }
+    // and broken entries are ignored
+    assert.equal(AW.isMonthPaid([null, {}, 'x'], { y: 2026, m: 11 }), false);
+  });
+
+  test('test_A10_non_array_payments_do_not_throw', () => {
+    // Given payments that are not an array
+    for (const bad of [undefined, null, 'x', {}]) {
+      // When nextDue and overdue run / Then no throw and no skipping
+      const r = AW.nextDue({ y: 2026, m: 11, d: 7 }, sub(15), bad);
+      assert.deepEqual(r.date, { y: 2026, m: 11, d: 15 });
+      assert.doesNotThrow(() => AW.overdue({ y: 2026, m: 11, d: 7 }, sub(15), bad));
+    }
+  });
+
+  // ---------- A11 ----------
+
+  test('test_A11_unpaid_previous_month_is_overdue', () => {
+    // Given billing day 5, created October 2026, November unpaid, today 3 Dec
+    const s = sub(5, { y: 2026, m: 9, d: 1 });
+    // When overdue is checked
+    const r = AW.overdue({ y: 2026, m: 11, d: 3 }, s, []);
+    // Then November is overdue by 28 days
+    assert.deepEqual(r.month, { y: 2026, m: 10 });
+    assert.deepEqual(r.date, { y: 2026, m: 10, d: 5 });
+    assert.equal(r.daysLate, 28);
+  });
+
+  test('test_A11_due_today_is_not_overdue_for_this_month', () => {
+    // Given billing day 5, today 5 Dec, December unpaid, November paid
+    const s = sub(5, { y: 2026, m: 9, d: 1 });
+    // When checked / Then no warning (today's due date has not passed)
+    assert.equal(AW.overdue({ y: 2026, m: 11, d: 5 }, s, [pay(2026, 10)]), null);
+    // and if November is unpaid the warning is about November, not December
+    const r = AW.overdue({ y: 2026, m: 11, d: 5 }, s, []);
+    assert.deepEqual(r.month, { y: 2026, m: 10 });
+  });
+
+  test('test_A11_day_after_due_is_overdue_one_day', () => {
+    // Given billing day 5, today 6 Dec, December unpaid
+    const s = sub(5, { y: 2026, m: 9, d: 1 });
+    // When checked / Then December is 1 day late
+    const r = AW.overdue({ y: 2026, m: 11, d: 6 }, s, []);
+    assert.deepEqual(r.month, { y: 2026, m: 11 });
+    assert.deepEqual(r.date, { y: 2026, m: 11, d: 5 });
+    assert.equal(r.daysLate, 1);
+  });
+
+  test('test_A11_created_after_due_date_no_warning', () => {
+    // Given billing day 5, created 7 Dec 2026, today 7 Dec
+    // When checked / Then no warning (it did not exist on 5 Dec)
+    assert.equal(AW.overdue({ y: 2026, m: 11, d: 7 }, sub(5, { y: 2026, m: 11, d: 7 }), []), null);
+  });
+
+  test('test_A11_created_on_due_day_is_overdue_next_day', () => {
+    // Given billing day 5, created 5 Dec 2026, today 6 Dec, unpaid
+    const r = AW.overdue({ y: 2026, m: 11, d: 6 }, sub(5, { y: 2026, m: 11, d: 5 }), []);
+    // When checked / Then December is overdue
+    assert.ok(r);
+    assert.deepEqual(r.month, { y: 2026, m: 11 });
+    assert.equal(r.daysLate, 1);
+  });
+
+  test('test_A11_created_day_after_due_no_warning', () => {
+    // Given billing day 5, created 6 Dec 2026, today 6 Dec
+    // When checked / Then no warning
+    assert.equal(AW.overdue({ y: 2026, m: 11, d: 6 }, sub(5, { y: 2026, m: 11, d: 6 }), []), null);
+  });
+
+  test('test_A11_january_looks_back_to_december_previous_year', () => {
+    // Given billing day 5, created 2026, today 3 Jan 2027, December 2026 unpaid
+    const r = AW.overdue({ y: 2027, m: 0, d: 3 }, sub(5, { y: 2026, m: 0, d: 1 }), []);
+    // When checked / Then December 2026 is overdue by 29 days
+    assert.deepEqual(r.month, { y: 2026, m: 11 });
+    assert.deepEqual(r.date, { y: 2026, m: 11, d: 5 });
+    assert.equal(r.daysLate, 29);
+  });
+
+  test('test_A11_paid_month_no_warning', () => {
+    // Given billing day 5, today 3 Dec, November paid
+    // When checked / Then no warning
+    const s = sub(5, { y: 2026, m: 9, d: 1 });
+    assert.equal(AW.overdue({ y: 2026, m: 11, d: 3 }, s, [pay(2026, 10)]), null);
+  });
+
+  test('test_A11_only_most_recent_due_date_counts', () => {
+    // Given billing day 5, created January, October unpaid, November paid, today 3 Dec
+    const s = sub(5, { y: 2026, m: 0, d: 1 });
+    // When checked / Then no warning (only the most recent due date counts)
+    assert.equal(AW.overdue({ y: 2026, m: 11, d: 3 }, s, [pay(2026, 10)]), null);
+  });
+
+  test('test_A11_clamped_due_date_in_february', () => {
+    // Given billing day 31, created January 2026, today 1 Mar 2026, February unpaid
+    const r = AW.overdue({ y: 2026, m: 2, d: 1 }, sub(31), []);
+    // When checked / Then February (due 28 Feb) is 1 day late
+    assert.deepEqual(r.date, { y: 2026, m: 1, d: 28 });
+    assert.equal(r.daysLate, 1);
+  });
+
+  // ---------- no subscription ----------
+
+  test('test_A7_A11_no_subscription_gives_null', () => {
+    // Given no subscription
+    for (const s of [null, undefined]) {
+      // When nextDue and overdue run / Then both are null
+      assert.equal(AW.nextDue(TODAY, s, []), null);
+      assert.equal(AW.overdue(TODAY, s, []), null);
+    }
+  });
+});
+
+// =====================================================================
+describe('R2 Monthly bill (follow-up)', () => {
+  test('test_A5_bill_is_null_when_not_finite', () => {
+    // Given amps 1e200 and price 1e200 (product is Infinity)
+    const s = { provider: 'Test generator', amps: 1e200, pricePerAmp: 1e200, currency: 'USD', billingDay: 15 };
+    // When billed / Then no bill (null)
+    assert.equal(AW.monthlyBill(s), null);
+    assert.equal(AW.monthlyBill(Object.assign({}, s, { currency: 'LBP' })), null);
+  });
+});

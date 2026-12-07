@@ -50,6 +50,19 @@
     $('sum-price').textContent = AW.formatPrice(sub.pricePerAmp, sub.currency);
     $('sum-bill').textContent = AW.formatMoney(AW.monthlyBill(sub), sub.currency);
     $('sum-day').textContent = 'Day ' + sub.billingDay;
+
+    // R3: next due date and overdue warning
+    var now = today();
+    var next = AW.nextDue(now, sub, state.payments);
+    $('sum-next-due').textContent = AW.formatDate(next.date);
+    $('sum-days').textContent = AW.dueLabel(next.daysUntil);
+    $('sum-days').classList.toggle('is-today', next.daysUntil === 0);
+    var late = AW.overdue(now, sub, state.payments);
+    $('overdue-warning').hidden = !late;
+    if (late) {
+      $('overdue-warning').textContent = 'Overdue: the ' + AW.formatMonth(late.month) +
+        ' bill was due on ' + AW.formatDate(late.date) + ' and is not marked as paid.';
+    }
   }
 
   // ---------- setup form ----------
@@ -111,6 +124,10 @@
   $('setup-form').addEventListener('submit', onSubmit);
   $('edit-btn').addEventListener('click', startEdit);
   $('cancel-edit-btn').addEventListener('click', cancelEdit);
+  // A tab left open past midnight shows the new day when it comes back.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) render();
+  });
   load();
   render();
 })();

@@ -70,4 +70,21 @@ export async function scenario(page, check, size) {
   await page.click('#save-btn');
   check(await page.noSidewaysScroll(), 'no sideways scroll on the summary');
   await page.screenshot(`${size}-3-summary`);
+
+  // ---- R3: next due date ----
+  check(/^\d{1,2} [A-Z][a-z]+ \d{4}$/.test(await page.text('#sum-next-due')), 'A7 next due date shown');
+  check(/^(Due today|Due tomorrow|Due in \d+ days)$/.test(await page.text('#sum-days')), 'A9 days until due shown');
+  check(!(await page.visible('#overdue-warning')), 'A11 no overdue warning for a new subscription');
+
+  // A subscription created two years ago with no payments is always overdue.
+  await page.eval(`(() => {
+    const s = JSON.parse(localStorage.getItem('ampwatch.v1'));
+    s.subscription.createdOn = { y: new Date().getFullYear() - 2, m: 0, d: 1 };
+    localStorage.setItem('ampwatch.v1', JSON.stringify(s));
+  })()`);
+  await page.reload();
+  check(await page.visible('#overdue-warning'), 'A11 overdue warning shown for an unpaid past month');
+  check((await page.text('#overdue-warning')).includes('not marked as paid'), 'A11 warning names the bill');
+  check(await page.noSidewaysScroll(), 'no sideways scroll with the overdue warning');
+  await page.screenshot(`${size}-5-overdue`);
 }

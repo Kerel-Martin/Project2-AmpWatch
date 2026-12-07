@@ -46,6 +46,91 @@
     return { y: date.getFullYear(), m: date.getMonth(), d: date.getDate() };
   }
 
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+
+  // Move a { y, m } month by n months (handles December <-> January).
+  function addMonths(month, n) {
+    var idx = month.y * 12 + month.m + n;
+    var y = Math.floor(idx / 12);
+    return { y: y, m: idx - y * 12 };
+  }
+
+  // A8: the due date in a month. Billing days 29-31 move to the last day
+  // of shorter months (31 -> 30 April, 28 or 29 February).
+  function dueDateFor(y, m, billingDay) {
+    return { y: y, m: m, d: Math.min(billingDay, daysInMonth(y, m)) };
+  }
+
+  // Compare two { y, m, d } dates: negative if a is earlier, 0 if same day.
+  function compareDates(a, b) {
+    return (a.y - b.y) || (a.m - b.m) || (a.d - b.d);
+  }
+
+  // Whole days from one { y, m, d } to another. UTC has no daylight saving,
+  // so the difference is always an exact number of days.
+  function daysBetween(from, to) {
+    return Math.round((Date.UTC(to.y, to.m, to.d) - Date.UTC(from.y, from.m, from.d)) / 86400000);
+  }
+
+  function sameMonth(a, b) {
+    return a.y === b.y && a.m === b.m;
+  }
+
+  function isMonthPaid(payments, month) {
+    if (!Array.isArray(payments)) return false;
+    for (var i = 0; i < payments.length; i++) {
+      if (payments[i] && payments[i].month && sameMonth(payments[i].month, month)) return true;
+    }
+    return false;
+  }
+
+  // A7, A9, A10: the next due date. This month's billing day if today is on
+  // or before it, otherwise next month's; then skip months already paid.
+  // Returns { date, month, daysUntil } or null without a subscription.
+  function nextDue(today, subscription, payments) {
+    if (!isObject(subscription)) return null;
+    var day = subscription.billingDay;
+    var month = { y: today.y, m: today.m };
+    if (compareDates(today, dueDateFor(month.y, month.m, day)) > 0) month = addMonths(month, 1);
+    // Each skip needs a different paid month, so this always ends.
+    var limit = (Array.isArray(payments) ? payments.length : 0) + 1;
+    for (var i = 0; i < limit && isMonthPaid(payments, month); i++) month = addMonths(month, 1);
+    var date = dueDateFor(month.y, month.m, day);
+    return { date: date, month: month, daysUntil: daysBetween(today, date) };
+  }
+
+  // A11: the most recent due date that has passed (strictly before today).
+  // It is overdue if that month is not paid and the subscription existed
+  // then (its due date is on or after createdOn). Returns
+  // { date, month, daysLate } or null.
+  function overdue(today, subscription, payments) {
+    if (!isObject(subscription)) return null;
+    var day = subscription.billingDay;
+    var month = { y: today.y, m: today.m };
+    if (compareDates(dueDateFor(month.y, month.m, day), today) >= 0) month = addMonths(month, -1);
+    var date = dueDateFor(month.y, month.m, day);
+    if (isMonthPaid(payments, month)) return null;
+    if (isValidDate(subscription.createdOn) && compareDates(date, subscription.createdOn) < 0) return null;
+    return { date: date, month: month, daysLate: daysBetween(date, today) };
+  }
+
+  // "5 January 2027", built from the numbers (no Date, no time zone).
+  function formatDate(date) {
+    return date.d + ' ' + MONTH_NAMES[date.m] + ' ' + date.y;
+  }
+
+  function formatMonth(month) {
+    return MONTH_NAMES[month.m] + ' ' + month.y;
+  }
+
+  // A9: 0 = "Due today".
+  function dueLabel(daysUntil) {
+    if (daysUntil === 0) return 'Due today';
+    if (daysUntil === 1) return 'Due tomorrow';
+    return 'Due in ' + daysUntil + ' days';
+  }
+
   // ---------- money ----------
 
   function decimalsFor(currency) {
@@ -66,7 +151,8 @@
       ' ' + currency;
   }
 
-  // Price per amp as stored, never rounded (only bill amounts are rounded, A6).
+  // Price per amp as entered: not rounded to the bill's decimals (only bill
+  // amounts are rounded, A6); shown with up to 6 decimals.
   function formatPrice(price, currency) {
     return price.toLocaleString('en-US', {
       minimumFractionDigits: decimalsFor(currency), maximumFractionDigits: 6,
@@ -82,7 +168,8 @@
     if (typeof amps !== 'number' || !isFinite(amps) || amps <= 0) return null;
     if (typeof price !== 'number' || !isFinite(price) || price <= 0) return null;
     if (CURRENCIES.indexOf(subscription.currency) === -1) return null;
-    return roundMoney(amps * price, subscription.currency);
+    var bill = roundMoney(amps * price, subscription.currency);
+    return isFinite(bill) ? bill : null;
   }
 
   // ---------- state ----------
@@ -187,6 +274,16 @@
     CURRENCIES: CURRENCIES,
     daysInMonth: daysInMonth,
     isValidDate: isValidDate,
+    addMonths: addMonths,
+    dueDateFor: dueDateFor,
+    compareDates: compareDates,
+    daysBetween: daysBetween,
+    isMonthPaid: isMonthPaid,
+    nextDue: nextDue,
+    overdue: overdue,
+    formatDate: formatDate,
+    formatMonth: formatMonth,
+    dueLabel: dueLabel,
     todayFrom: todayFrom,
     roundMoney: roundMoney,
     formatMoney: formatMoney,
