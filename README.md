@@ -6,6 +6,8 @@ per year.
 
 **Live app:** https://kerel-martin.github.io/Project2-AmpWatch/
 
+**Also on Netlify:** https://charming-pasca-c654ee.netlify.app (a copy deployed on 7 December 2026; it does not update on push)
+
 Team AmpWatch (CCE 395 / MTE 395, Project 2): Kerel Martin Fahim, Cynthia Ziadeh.
 
 ## What it does
