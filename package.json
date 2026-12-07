@@ -1,0 +1,11 @@
+{
+  "name": "ampwatch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AmpWatch: Generator Bill Tracker. Static page, no dependencies.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python -m http.server 8765 --bind 127.0.0.1",
+    "test:browser": "node tests/browser/browser-check.mjs"
+  }
+}

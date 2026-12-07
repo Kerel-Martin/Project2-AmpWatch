@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmpWatch: Generator Bill Tracker</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/logic.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <h1>⚡ AmpWatch</h1>
+    <p class="tagline">Your generator bill, tracked on this device only.</p>
+  </header>
+
+  <main>
+    <p id="storage-error" class="banner banner-error" role="alert" hidden></p>
+
+    <!-- R1: set up or edit the subscription -->
+    <section id="setup" class="card" aria-labelledby="setup-title" hidden>
+      <h2 id="setup-title">Set up your subscription</h2>
+      <form id="setup-form" novalidate>
+        <div class="field">
+          <label for="provider">Provider nickname</label>
+          <input id="provider" name="provider" type="text" maxlength="60" autocomplete="off"
+                 placeholder="Building generator" aria-describedby="provider-error">
+          <p id="provider-error" class="error" hidden></p>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="amps">Amps</label>
+            <input id="amps" name="amps" type="text" inputmode="decimal" autocomplete="off"
+                   placeholder="5" aria-describedby="amps-error">
+            <p id="amps-error" class="error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="pricePerAmp">Price per amp</label>
+            <input id="pricePerAmp" name="pricePerAmp" type="text" inputmode="decimal" autocomplete="off"
+                   placeholder="12" aria-describedby="pricePerAmp-error">
+            <p id="pricePerAmp-error" class="error" hidden></p>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="currency">Currency</label>
+            <select id="currency" name="currency" aria-describedby="currency-error">
+              <option value="USD">USD</option>
+              <option value="LBP">LBP</option>
+            </select>
+            <p id="currency-error" class="error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="billingDay">Billing day (1–31)</label>
+            <input id="billingDay" name="billingDay" type="text" inputmode="numeric" autocomplete="off"
+                   placeholder="1" aria-describedby="billingDay-error">
+            <p id="billingDay-error" class="error" hidden></p>
+          </div>
+        </div>
+        <p id="setup-status" class="sr-only" aria-live="polite"></p>
+        <div class="actions">
+          <button type="submit" id="save-btn" class="btn btn-primary">Save subscription</button>
+          <button type="button" id="cancel-edit-btn" class="btn" hidden>Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- R1: the saved subscription -->
+    <section id="summary" class="card" aria-labelledby="summary-title" hidden>
+      <div class="card-head">
+        <h2 id="summary-title">Subscription</h2>
+        <button type="button" id="edit-btn" class="btn btn-small">Edit</button>
+      </div>
+      <dl class="facts">
+        <div><dt>Provider</dt><dd id="sum-provider"></dd></div>
+        <div><dt>Amps</dt><dd id="sum-amps"></dd></div>
+        <div><dt>Price per amp</dt><dd id="sum-price"></dd></div>
+        <div><dt>Billing day</dt><dd id="sum-day"></dd></div>
+      </dl>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>No login, no server. Your data stays in this browser.</p>
+  </footer>
+</body>
+</html>

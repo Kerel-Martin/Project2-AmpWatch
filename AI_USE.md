@@ -1,0 +1,50 @@
+# AI_USE.md — how we used AI
+
+We build AmpWatch with **Claude Code** (Anthropic, model Claude Opus 5.5) in
+the terminal. This file is our honest log of what the AI did and what we did.
+We keep adding to it as the project goes on.
+
+## What the team did
+
+- Chose the problem (generator bills in Lebanon) and the user, and wrote the
+  pitch (Milestone 1).
+- Wrote the three agents in `.claude/agents/` (architect, tester, reviewer),
+  each with one job and limited tools.
+- Decided the scope: one subscription, no login, no server, data only in the
+  browser, USD or LBP.
+- Review the spec, the app and the tests, and approve each commit.
+
+## How Milestone 2 is built
+
+Every requirement in `SPEC.md` (R1–R6) goes through the same loop, set in
+`CLAUDE.md`:
+
+1. **architect** subagent plans the steps and edge cases from `SPEC.md` (read-only).
+2. Claude Code builds the plan (phone and laptop layouts).
+3. **tester** subagent writes one test per acceptance criterion in `tests/` and runs them.
+4. **reviewer** subagent checks the diff and gives APPROVE or CHANGES NEEDED.
+5. Only after APPROVE: commit naming the requirement, then push.
+
+### An earlier attempt we threw away
+
+On 7 Dec 2026 Claude Code first built a whole version on its own in one
+session, without running our agents. We removed it (commits `4731d6d` and
+`4e4e009`) and kept only `SPEC.md`, `CLAUDE.md` and `README.md` from it, so
+that the app itself is built through the agent loop below.
+
+## Rules we follow
+
+- No real personal data in prompts, code, tests or commits.
+- We do not accept code we do not understand.
+- A failing test means a bug or a spec change, never "edit the test until it passes".
+
+## Subagent log
+
+One line per subagent run.
+
+| Date | Requirement | Agent | Result |
+|---|---|---|---|
+| 2026-12-07 | R1 | architect | Planned R1 (A1–A4) plus the foundation: `package.json`, `.gitignore` with `.env`, the `ampwatch.v1` data shape (each payment keeps its own amount and currency; `createdOn` kept for A11), and `logic.js` API (`validateSubscription`, `saveSubscription`, `parseState`). Claude Code built it as planned. |
+| 2026-12-07 | R1 | tester | Wrote 26 tests for A1–A4 in `tests/logic.test.js` (empty form, 0/negative amps and price, decimal billing day, corrupted storage, currency change keeps old payments): 26/26 pass. Found that `node --test tests/` fails on Node 24; Claude Code fixed the `npm test` script to `tests/*.test.js`. |
+| 2026-12-07 | R1 | reviewer | **APPROVE.** Reran 26/26 unit tests and the browser check. Follow-ups: a stored provider that is not text passed `parseState`; the summary rounded the price per amp; Node 22+ (not 18+) is needed for the browser check. Fixed in R2 and in the final docs update. |
+| 2026-12-07 | R2 | architect | Planned R2 (A5–A6): one pure `monthlyBill(subscription)` using `roundMoney`, a full-width "Monthly bill" line on the summary, tests for 5 × 12 = 60 USD, 2.5 × 3.33 = 8.33 USD and LBP whole-pound rounding. |
