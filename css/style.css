@@ -91,6 +91,9 @@ input:focus, select:focus, button:focus-visible {
   outline-offset: 1px;
 }
 
+/* Headings focused from code (after delete all) need no focus ring. */
+h2[tabindex="-1"]:focus { outline: none; }
+
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--danger); }
 
 .error { color: var(--danger); margin: 4px 0 0; font-size: 0.9rem; }
@@ -166,6 +169,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .totals { grid-template-columns: 1fr; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .totals dd { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .total-line { display: block; }
+
+.data-actions { margin-top: 12px; }
 
 /* ---------- laptop ---------- */
 

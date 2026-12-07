@@ -35,11 +35,11 @@ Then open http://127.0.0.1:8765. Opening `index.html` directly also works.
 ## Tests
 
 ```bash
-npm test               # 28 unit tests, one or more per acceptance criterion in SPEC.md
+npm test               # 143 unit tests, one or more per acceptance criterion in SPEC.md
 npm run test:browser   # end-to-end check in headless Chrome (run npm start first)
 ```
 
-The unit tests use Node's built-in test runner (Node 18 or newer, nothing to
+The unit tests use Node's built-in test runner (Node 22 or newer, nothing to
 install). The browser check clicks through the whole app at phone sizes
 (375 px and 320 px) and laptop size (1280 px), checks there is no sideways
 scrolling, no console errors and no requests to other sites, and saves

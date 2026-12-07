@@ -47,6 +47,6 @@ criteria (A1–A19).
 
 ## Commands
 
-- `npm test`: unit tests (Node 18+, no install needed).
+- `npm test`: unit tests (Node 22+, no install needed).
 - `npm start`: local server on http://127.0.0.1:8765 (needs Python).
-- `npm run test:browser`: browser check (needs Chrome; set `CHROME` for another path).
+- `npm run test:browser`: browser check (needs Chrome and Node 22+; set `CHROME` for another path).

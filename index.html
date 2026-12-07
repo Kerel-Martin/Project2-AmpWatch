@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- A19: only this page's own files load; nothing can be sent anywhere. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AmpWatch: Generator Bill Tracker</title>
   <link rel="icon" href="data:,">
@@ -17,10 +20,11 @@
 
   <main>
     <p id="storage-error" class="banner banner-error" role="alert" hidden></p>
+    <p id="app-status" class="sr-only" aria-live="polite"></p>
 
     <!-- R1: set up or edit the subscription -->
     <section id="setup" class="card" aria-labelledby="setup-title" hidden>
-      <h2 id="setup-title">Set up your subscription</h2>
+      <h2 id="setup-title" tabindex="-1">Set up your subscription</h2>
       <form id="setup-form" novalidate>
         <div class="field">
           <label for="provider">Provider nickname</label>
@@ -119,6 +123,15 @@
       </dl>
       <p id="payments-empty" class="muted">No payments yet.</p>
       <ul id="payment-list" class="pay-list"></ul>
+    </section>
+
+    <!-- R6: privacy and reset -->
+    <section id="data" class="card" aria-labelledby="data-title" hidden>
+      <h2 id="data-title">Your data</h2>
+      <p class="muted">Saved only in this browser. Nothing is sent over the internet.</p>
+      <div class="actions data-actions">
+        <button type="button" id="delete-all-btn" class="btn btn-danger">Delete all data</button>
+      </div>
     </section>
   </main>
 

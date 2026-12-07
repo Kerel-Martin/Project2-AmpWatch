@@ -165,4 +165,47 @@ export async function scenario(page, check, size) {
   check(JSON.stringify(overallLines) === JSON.stringify(['240.00 USD', '1,000,000 LBP']), `A17 overall per currency (${overallLines.join(' / ')})`);
   check(await page.noSidewaysScroll(), 'no sideways scroll with two currencies');
   await page.screenshot(`${size}-7-history`);
+
+  // ---- R6: privacy and reset ----
+  check(await page.eval(`!!document.querySelector('meta[http-equiv="Content-Security-Policy"]')`), 'A19 content security policy present');
+  await page.eval(`localStorage.setItem('other.app', 'keep')`);
+  check(await page.visible('#delete-all-btn'), 'A18 delete all data button shown');
+
+  globalThis.__acceptDialog = false;
+  await page.click('#delete-all-btn');
+  globalThis.__acceptDialog = true;
+  check(await page.visible('#summary'), 'A18 cancel keeps everything');
+  check(await page.eval(`localStorage.getItem('ampwatch.v1') !== null`), 'A18 cancel keeps the saved data');
+
+  await page.click('#edit-btn');
+  await page.fill('#amps', '0');
+  await page.click('#save-btn'); // leaves an error showing
+  await page.click('#delete-all-btn');
+  check(await page.visible('#setup-form'), 'A18 back to the empty setup form');
+  check((await page.text('#setup-title')) === 'Set up your subscription', 'A18 setup title, not edit');
+  check(!(await page.visible('#summary')) && !(await page.visible('#data')) && !(await page.visible('#payments')),
+    'A18 summary, payments and data cards hidden');
+  check(!(await page.visible('#cancel-edit-btn')), 'A18 edit mode ended');
+  check((await page.value('#provider')) === '' && (await page.value('#currency')) === 'USD', 'A18 form cleared');
+  check(!(await page.visible('#amps-error')), 'A18 old errors cleared');
+  check(await page.eval(`localStorage.getItem('ampwatch.v1') === null`), 'A18 saved data removed');
+  check(await page.eval(`localStorage.getItem('other.app') === 'keep'`), 'A18 other sites\' data untouched');
+  check(await page.noSidewaysScroll(), 'no sideways scroll after delete');
+  await page.screenshot(`${size}-8-deleted`);
+
+  await page.reload();
+  check(await page.visible('#setup-form') && !(await page.visible('#summary')), 'A18 still empty after reload');
+
+  // Another tab deletes everything while this tab is editing.
+  await fillSetup(page, { provider: 'Test generator', amps: '5', pricePerAmp: '12', currency: 'USD', billingDay: '15' });
+  await page.click('#save-btn');
+  await page.click('#edit-btn');
+  await page.eval(`(() => {
+    localStorage.removeItem('ampwatch.v1');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ampwatch.v1' }));
+  })()`);
+  check((await page.text('#setup-title')) === 'Set up your subscription', 'A18 other tab delete ends edit mode');
+  check((await page.value('#provider')) === '', 'A18 other tab delete clears the old values from the form');
+  check(await page.eval(`localStorage.getItem('ampwatch.v1') === null`), 'A18 old data not written back');
+  await page.eval(`localStorage.removeItem('other.app')`);
 }

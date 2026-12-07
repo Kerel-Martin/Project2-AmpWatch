@@ -48,6 +48,7 @@
     $('save-btn').textContent = editing ? 'Save changes' : 'Save subscription';
     $('pay').hidden = !sub || editing;
     $('payments').hidden = !sub || editing;
+    $('data').hidden = !AW.hasData(state);
     if (!sub) return;
 
     $('sum-provider').textContent = sub.provider;
@@ -124,10 +125,14 @@
     }
     var added = AW.addPayment(state, result.value, now);
     if (!added.ok) {
-      var bad = added.error.indexOf('Amount') === 0 ? 'payAmount' : 'payMonth';
-      var errs = {};
-      errs[bad] = added.error;
-      showFieldErrors(PAY_FIELDS, errs).focus();
+      if (added.field === 'form') {
+        $('pay-form-error').textContent = added.error;
+        $('pay-form-error').hidden = false;
+      } else {
+        var errs = {};
+        errs[added.field === 'amount' ? 'payAmount' : 'payMonth'] = added.error;
+        showFieldErrors(PAY_FIELDS, errs).focus();
+      }
       $('pay-status').textContent = 'Not saved. ' + added.error;
       return;
     }
@@ -269,6 +274,47 @@
     render();
   }
 
+  // ---------- R6: delete all data (A18) ----------
+
+  function deleteAll() {
+    if (!AW.hasData(state)) return;
+    if (!window.confirm(AW.deleteAllMessage(state))) return;
+    try {
+      // Only our own key: other apps on the same site keep their data.
+      window.localStorage.removeItem(AW.STORAGE_KEY);
+    } catch (e) {
+      var el = $('storage-error');
+      el.textContent = 'Could not delete the saved data in this browser. Nothing was deleted.';
+      el.hidden = false;
+      return;
+    }
+    $('storage-error').hidden = true;
+    state = AW.createEmptyState();
+    resetPage();
+    // Cleared first so a second delete is announced again.
+    $('app-status').textContent = '';
+    $('app-status').textContent = 'All data deleted.';
+    $('setup-title').focus();
+  }
+
+  // Leave edit mode and clear the setup form, its errors and messages.
+  function resetPage() {
+    editing = false;
+    resetPayForm = true;
+    $('setup-form').reset();
+    showErrors({});
+    $('setup-status').textContent = '';
+    render();
+  }
+
+  // Another open tab changed or deleted the data: follow it, so this tab
+  // does not write old data back.
+  function onStorage(ev) {
+    if (ev.key !== AW.STORAGE_KEY && ev.key !== null) return;
+    load();
+    resetPage();
+  }
+
   // ---------- start ----------
 
   $('setup-form').addEventListener('submit', onSubmit);
@@ -276,6 +322,8 @@
   $('cancel-edit-btn').addEventListener('click', cancelEdit);
   $('pay-form').addEventListener('submit', onPaySubmit);
   $('payment-list').addEventListener('click', onPaymentListClick);
+  $('delete-all-btn').addEventListener('click', deleteAll);
+  window.addEventListener('storage', onStorage);
   // A tab left open past midnight shows the new day when it comes back.
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) render();

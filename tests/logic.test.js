@@ -1403,3 +1403,242 @@ describe('R5 Payment history', () => {
     assert.deepEqual(AW.totalLines(t.overall, t.overall), []);
   });
 });
+
+// ---------- R6 Privacy and reset ----------
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Reads an app file (never a test file) relative to the repo root.
+function readAppFile(rel) {
+  return fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+}
+
+function appJsFiles() {
+  return fs.readdirSync(path.join(__dirname, '..', 'js'))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => 'js/' + f);
+}
+
+// The files A19 scans: the page, its stylesheet and its scripts. Not tests/.
+function scannedFiles() {
+  return ['index.html', 'css/style.css'].concat(appJsFiles());
+}
+
+// True for relative paths like "css/a.css", "./x", "../x" (no scheme, no leading /).
+function isRelativeUrl(u) {
+  return !/^[a-z][a-z0-9+.-]*:/i.test(u) && !u.startsWith('//') && !u.startsWith('/');
+}
+
+describe('R6 Privacy and reset', () => {
+  test('test_A18_has_data_true_with_subscription', () => {
+    // Given a state with a saved subscription and no payments
+    const state = savedState([]);
+    // When hasData is asked / Then true
+    assert.equal(AW.hasData(state), true);
+  });
+
+  test('test_A18_has_data_true_with_payments_only', () => {
+    // Given a state with payments but no subscription
+    const state = { version: 1, subscription: null, payments: [testPayment()] };
+    // When hasData is asked / Then true
+    assert.equal(AW.hasData(state), true);
+  });
+
+  test('test_A18_has_data_true_with_subscription_and_payments', () => {
+    // Given a subscription and a payment / When asked / Then true
+    assert.equal(AW.hasData(savedState([testPayment()])), true);
+  });
+
+  test('test_A18_has_data_false_for_empty_or_bad_state', () => {
+    // Given empty or malformed states
+    const cases = [AW.createEmptyState(), null, undefined, 'ampwatch', 42, [],
+      {}, { subscription: null, payments: [] }, { payments: 'not an array' }];
+    for (const c of cases) {
+      // When hasData is asked / Then false
+      assert.equal(AW.hasData(c), false, 'hasData(' + JSON.stringify(c) + ')');
+    }
+  });
+
+  test('test_A18_delete_message_with_0_payments', () => {
+    // Given a subscription with no payments / When the message is built
+    // Then it names only the subscription
+    assert.equal(AW.deleteAllMessage(savedState([])),
+      'Delete your subscription from this browser? This cannot be undone.');
+  });
+
+  test('test_A18_delete_message_with_1_payment', () => {
+    // Given one payment / When the message is built / Then singular "payment"
+    assert.equal(AW.deleteAllMessage(savedState([testPayment()])),
+      'Delete your subscription and 1 payment from this browser? This cannot be undone.');
+  });
+
+  test('test_A18_delete_message_with_3_payments', () => {
+    // Given three payments / When the message is built / Then plural "payments"
+    const state = savedState([
+      testPayment({ id: 'p1', month: { y: 2026, m: 8 } }),
+      testPayment({ id: 'p2', month: { y: 2026, m: 9 } }),
+      testPayment({ id: 'p3', month: { y: 2026, m: 10 } }),
+    ]);
+    assert.equal(AW.deleteAllMessage(state),
+      'Delete your subscription and 3 payments from this browser? This cannot be undone.');
+  });
+
+  test('test_A18_new_subscription_after_reset_starts_today_and_is_not_overdue', () => {
+    // Given an old subscription created long ago, then all data deleted (empty state)
+    const old = savedState([], { billingDay: '1' }, { y: 2025, m: 0, d: 1 });
+    assert.equal(AW.hasData(old), true);
+    const reset = AW.createEmptyState();
+    assert.equal(AW.hasData(reset), false);
+    // When a new subscription is saved today (billing day 1, already past this month)
+    const v = AW.validateSubscription(validForm({ billingDay: '1' }));
+    const fresh = AW.saveSubscription(reset, v.value, TODAY);
+    // Then createdOn is today, there are no payments, and nothing is overdue
+    assert.deepEqual(fresh.subscription.createdOn, TODAY);
+    assert.deepEqual(fresh.payments, []);
+    assert.equal(AW.overdue(TODAY, fresh.subscription, fresh.payments), null);
+  });
+
+  test('test_A18_app_removes_only_its_own_key', () => {
+    // Given the app script
+    const src = readAppFile('js/app.js');
+    // When scanned / Then it uses removeItem and never clears the whole origin's storage
+    assert.ok(src.includes('removeItem('), 'js/app.js should call removeItem(');
+    assert.ok(!src.includes('localStorage.clear('), 'js/app.js must not call localStorage.clear(');
+  });
+
+  test('test_A19_no_absolute_urls_in_app_files', () => {
+    // Given the page, stylesheet and scripts
+    for (const f of scannedFiles()) {
+      const src = readAppFile(f);
+      // When scanned / Then no http:// or https:// appears
+      assert.ok(!src.includes('http://'), f + ' contains "http://"');
+      assert.ok(!src.includes('https://'), f + ' contains "https://"');
+    }
+  });
+
+  test('test_A19_scripts_and_links_are_relative', () => {
+    // Given index.html
+    const html = readAppFile('index.html');
+    const scripts = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']*)["']/gi)].map((m) => m[1]);
+    const links = [...html.matchAll(/<link\b[^>]*\bhref\s*=\s*["']([^"']*)["']/gi)].map((m) => m[1]);
+    assert.ok(scripts.length >= 2, 'expected the two app scripts');
+    assert.ok(links.length >= 1, 'expected the stylesheet link');
+    // When each src/href is checked / Then it is relative (only "data:," allowed otherwise)
+    for (const u of scripts.concat(links)) {
+      assert.ok(isRelativeUrl(u) || u === 'data:,', 'non-relative URL in index.html: ' + u);
+    }
+  });
+
+  test('test_A19_no_embedding_tags_in_page', () => {
+    // Given index.html / When scanned / Then no iframe, object, embed or base tags
+    const html = readAppFile('index.html');
+    for (const tag of ['iframe', 'object', 'embed', 'base']) {
+      assert.ok(!new RegExp('<' + tag + '\\b', 'i').test(html), 'index.html contains <' + tag + '>');
+    }
+  });
+
+  test('test_A19_css_loads_nothing_external', () => {
+    // Given the stylesheet
+    const css = readAppFile('css/style.css');
+    // When scanned / Then no @import and every url() is relative or data:
+    assert.ok(!/@import/i.test(css), 'css/style.css contains @import');
+    const urls = [...css.matchAll(/url\(\s*["']?([^"')]*)["']?\s*\)/gi)].map((m) => m[1].trim());
+    for (const u of urls) {
+      assert.ok(isRelativeUrl(u) || /^data:/i.test(u), 'non-relative url() in css: ' + u);
+    }
+  });
+
+  test('test_A19_js_makes_no_network_calls', () => {
+    // Given every script in js/
+    const banned = ['fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'EventSource',
+      'importScripts', 'new Image', 'import('];
+    for (const f of appJsFiles()) {
+      const src = readAppFile(f);
+      // When scanned / Then none of the network APIs appear
+      for (const b of banned) {
+        assert.ok(!src.includes(b), f + ' contains "' + b + '"');
+      }
+    }
+  });
+
+  test('test_A19_content_security_policy_blocks_network', () => {
+    // Given index.html
+    const html = readAppFile('index.html');
+    // When the CSP meta tag is found
+    const m = html.match(/<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i);
+    assert.ok(m, 'index.html has no Content-Security-Policy meta tag');
+    const content = (m[0].match(/\bcontent\s*=\s*"([^"]*)"/i) || [])[1] || '';
+    // Then it restricts loading to self and blocks connections and form posts
+    for (const d of ["default-src 'self'", "connect-src 'none'", "form-action 'none'"]) {
+      assert.ok(content.includes(d), 'CSP is missing ' + d);
+    }
+  });
+
+  test('test_A19_no_innerHTML_in_js', () => {
+    // Given every script in js/ / When scanned / Then no innerHTML (CLAUDE.md rule 3)
+    for (const f of appJsFiles()) {
+      assert.ok(!readAppFile(f).includes('innerHTML'), f + ' uses innerHTML');
+    }
+  });
+});
+
+describe('R5 Payment history (follow-up)', () => {
+  test('test_A12_add_payment_without_subscription_fails_on_form', () => {
+    // Given an empty state
+    const r = AW.addPayment(AW.createEmptyState(),
+      { month: { y: 2026, m: 11 }, amount: 60, currency: 'USD' }, TODAY);
+    // When addPayment is called / Then it fails with field 'form'
+    assert.equal(r.ok, false);
+    assert.equal(r.field, 'form');
+  });
+
+  test('test_A13_add_payment_twice_fails_on_month', () => {
+    // Given November 2026 already paid
+    const state = savedState([testPayment()]);
+    // When November is paid again
+    const r = AW.addPayment(state, { month: { y: 2026, m: 10 }, amount: 60, currency: 'USD' }, TODAY);
+    // Then it fails with field 'month' and the state is unchanged
+    assert.equal(r.ok, false);
+    assert.equal(r.field, 'month');
+    assert.equal(r.state.payments.length, 1);
+  });
+
+  test('test_A12_amount_that_rounds_to_zero_is_refused', () => {
+    // Given a subscription and an amount of 0.004 USD (rounds to 0.00)
+    const state = savedState([]);
+    // When added
+    const r = AW.addPayment(state, { month: { y: 2026, m: 11 }, amount: 0.004, currency: 'USD' }, TODAY);
+    // Then it is refused on the amount field and nothing is stored
+    assert.equal(r.ok, false);
+    assert.equal(r.field, 'amount');
+    assert.equal(r.state.payments.length, 0);
+  });
+
+  test('test_A12_zero_and_negative_amounts_fail_on_amount', () => {
+    // Given a subscription / When 0, negative or NaN amounts are added / Then field 'amount'
+    for (const amount of [0, -5, NaN, Infinity]) {
+      const r = AW.addPayment(savedState([]), { month: { y: 2026, m: 11 }, amount, currency: 'USD' }, TODAY);
+      assert.equal(r.ok, false, 'amount ' + amount);
+      assert.equal(r.field, 'amount', 'amount ' + amount);
+    }
+  });
+
+  test('test_A12_stored_amount_is_rounded_usd', () => {
+    // Given a subscription / When 8.325 USD is paid
+    const r = AW.addPayment(savedState([]), { month: { y: 2026, m: 11 }, amount: 8.325, currency: 'USD' }, TODAY);
+    // Then the stored amount is 8.33
+    assert.equal(r.ok, true);
+    assert.equal(r.payment.amount, 8.33);
+    assert.equal(r.state.payments[0].amount, 8.33);
+  });
+
+  test('test_A12_stored_amount_is_rounded_lbp', () => {
+    // Given an LBP subscription / When 150000.6 LBP is paid
+    const state = savedState([], { currency: 'LBP', pricePerAmp: '30000' });
+    const r = AW.addPayment(state, { month: { y: 2026, m: 11 }, amount: 150000.6, currency: 'LBP' }, TODAY);
+    // Then the stored amount is a whole number
+    assert.equal(r.ok, true);
+    assert.equal(r.payment.amount, 150001);
+  });
+});

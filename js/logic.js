@@ -372,15 +372,20 @@
   // A12, A13: record a payment dated today. Pure; never pays a month twice.
   function addPayment(state, value, today) {
     var payments = state && Array.isArray(state.payments) ? state.payments : [];
-    if (!state || !state.subscription) return { ok: false, error: 'Set up your subscription first.', state: state };
-    if (isMonthPaid(payments, value.month)) return { ok: false, error: 'That month is already paid.', state: state };
-    if (typeof value.amount !== 'number' || !isFinite(value.amount) || !(value.amount > 0)) {
-      return { ok: false, error: 'Amount must be greater than 0.', state: state };
+    if (!state || !state.subscription) {
+      return { ok: false, field: 'form', error: 'Set up your subscription first.', state: state };
+    }
+    if (isMonthPaid(payments, value.month)) {
+      return { ok: false, field: 'month', error: 'That month is already paid.', state: state };
+    }
+    if (typeof value.amount !== 'number' || !isFinite(value.amount) ||
+        !(roundMoney(value.amount, value.currency) > 0)) {
+      return { ok: false, field: 'amount', error: 'Amount must be greater than 0.', state: state };
     }
     var payment = {
       id: makePaymentId(payments, value.month),
       month: { y: value.month.y, m: value.month.m },
-      amount: value.amount,
+      amount: roundMoney(value.amount, value.currency),
       currency: value.currency,
       paidOn: { y: today.y, m: today.m, d: today.d },
     };
@@ -433,6 +438,23 @@
     });
   }
 
+  // ---------- R6: privacy and reset ----------
+
+  // A18: is there anything to delete?
+  function hasData(state) {
+    if (!isObject(state)) return false;
+    return !!state.subscription || (Array.isArray(state.payments) && state.payments.length > 0);
+  }
+
+  // A18: the confirmation question.
+  function deleteAllMessage(state) {
+    var n = state && Array.isArray(state.payments) ? state.payments.length : 0;
+    var what = 'your subscription';
+    if (n === 1) what += ' and 1 payment';
+    else if (n > 1) what += ' and ' + n + ' payments';
+    return 'Delete ' + what + ' from this browser? This cannot be undone.';
+  }
+
   var api = {
     STORAGE_KEY: STORAGE_KEY,
     CURRENCIES: CURRENCIES,
@@ -470,6 +492,8 @@
     paymentsNewestFirst: paymentsNewestFirst,
     paymentTotals: paymentTotals,
     totalLines: totalLines,
+    hasData: hasData,
+    deleteAllMessage: deleteAllMessage,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
