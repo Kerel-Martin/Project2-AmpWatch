@@ -144,6 +144,11 @@
     return Math.round(scaled) / factor;
   }
 
+  // An amount for a form field: "8.30" for USD, "150000" for LBP (no separators).
+  function amountInputValue(amount, currency) {
+    return roundMoney(amount, currency).toFixed(decimalsFor(currency));
+  }
+
   function formatMoney(amount, currency) {
     var dec = decimalsFor(currency);
     var n = roundMoney(amount, currency);
@@ -369,6 +374,9 @@
     var payments = state && Array.isArray(state.payments) ? state.payments : [];
     if (!state || !state.subscription) return { ok: false, error: 'Set up your subscription first.', state: state };
     if (isMonthPaid(payments, value.month)) return { ok: false, error: 'That month is already paid.', state: state };
+    if (typeof value.amount !== 'number' || !isFinite(value.amount) || !(value.amount > 0)) {
+      return { ok: false, error: 'Amount must be greater than 0.', state: state };
+    }
     var payment = {
       id: makePaymentId(payments, value.month),
       month: { y: value.month.y, m: value.month.m },
@@ -388,10 +396,35 @@
     var payments = state && Array.isArray(state.payments) ? state.payments : [];
     var kept = payments.filter(function (p) { return p.id !== id; });
     if (kept.length === payments.length) return { ok: false, state: state };
-    return { ok: true, state: { version: 1, subscription: state.subscription, payments: kept } };
+    return { ok: true, state: { version: 1, subscription: state.subscription || null, payments: kept } };
   }
 
-  // Newest bill month first; then latest payment date; then id.
+  // ---------- R5: payment history totals ----------
+
+  // A17: totals per currency, for this calendar year's bills (by bill month,
+  // not payment date) and overall. USD and LBP are never added together.
+  function paymentTotals(payments, year) {
+    var out = { year: year, thisYear: { USD: 0, LBP: 0 }, overall: { USD: 0, LBP: 0 } };
+    (Array.isArray(payments) ? payments : []).forEach(function (p) {
+      if (!isValidPayment(p)) return;
+      var c = p.currency;
+      out.overall[c] = roundMoney(out.overall[c] + p.amount, c);
+      if (p.month.y === year) out.thisYear[c] = roundMoney(out.thisYear[c] + p.amount, c);
+    });
+    return out;
+  }
+
+  // Display lines for one set of totals: USD then LBP, only for currencies
+  // that have at least one payment (an honest "0.00 USD" if none this year).
+  function totalLines(amounts, overall) {
+    var lines = [];
+    CURRENCIES.forEach(function (c) {
+      if (overall[c] > 0) lines.push(formatMoney(amounts[c], c));
+    });
+    return lines;
+  }
+
+  // A16: newest bill month first; then latest payment date; then id.
   function paymentsNewestFirst(payments) {
     return (Array.isArray(payments) ? payments : []).slice().sort(function (a, b) {
       return (monthIndex(b.month) - monthIndex(a.month)) ||
@@ -418,6 +451,7 @@
     todayFrom: todayFrom,
     roundMoney: roundMoney,
     formatMoney: formatMoney,
+    amountInputValue: amountInputValue,
     formatPrice: formatPrice,
     monthlyBill: monthlyBill,
     createEmptyState: createEmptyState,
@@ -434,6 +468,8 @@
     addPayment: addPayment,
     deletePayment: deletePayment,
     paymentsNewestFirst: paymentsNewestFirst,
+    paymentTotals: paymentTotals,
+    totalLines: totalLines,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

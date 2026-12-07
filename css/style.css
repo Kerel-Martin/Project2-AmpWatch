@@ -159,9 +159,13 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 }
 .pay-list li:first-child { border-top: 0; }
 .pay-info { min-width: 0; flex: 1 1 160px; }
-.pay-month { font-weight: 600; }
+.pay-month { font-weight: 600; white-space: nowrap; }
 .pay-amount { font-weight: 600; color: var(--ok); white-space: nowrap; }
 .pay-date { display: block; color: var(--muted); font-size: 0.85rem; }
+
+.totals { grid-template-columns: 1fr; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.totals dd { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.total-line { display: block; }
 
 /* ---------- laptop ---------- */
 
@@ -171,4 +175,5 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
   .card { padding: 20px; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .facts { grid-template-columns: repeat(4, 1fr); }
+  .facts.totals { grid-template-columns: 1fr 1fr; }
 }

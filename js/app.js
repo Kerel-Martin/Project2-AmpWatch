@@ -96,7 +96,7 @@
     $('payCurrency').textContent = sub.currency;
     if (resetPayForm) {
       var bill = AW.monthlyBill(sub);
-      $('payAmount').value = bill === null ? '' : String(bill);
+      $('payAmount').value = bill === null ? '' : AW.amountInputValue(bill, sub.currency);
       showFieldErrors(PAY_FIELDS, {});
       $('pay-form-error').hidden = true;
       resetPayForm = false;
@@ -124,7 +124,11 @@
     }
     var added = AW.addPayment(state, result.value, now);
     if (!added.ok) {
-      showFieldErrors(PAY_FIELDS, { payMonth: added.error });
+      var bad = added.error.indexOf('Amount') === 0 ? 'payAmount' : 'payMonth';
+      var errs = {};
+      errs[bad] = added.error;
+      showFieldErrors(PAY_FIELDS, errs).focus();
+      $('pay-status').textContent = 'Not saved. ' + added.error;
       return;
     }
     state = added.state;
@@ -141,6 +145,7 @@
     while (list.firstChild) list.removeChild(list.firstChild);
     var rows = AW.paymentsNewestFirst(state.payments);
     $('payments-empty').hidden = rows.length > 0;
+    renderTotals();
     rows.forEach(function (p) {
       var li = document.createElement('li');
       var info = document.createElement('div');
@@ -166,6 +171,26 @@
       li.appendChild(info);
       li.appendChild(del);
       list.appendChild(li);
+    });
+  }
+
+  // R5 (A17): totals per currency, this year's bills and overall.
+  function renderTotals() {
+    var totals = AW.paymentTotals(state.payments, today().y);
+    var lines = AW.totalLines(totals.overall, totals.overall);
+    $('payment-totals').hidden = lines.length === 0;
+    $('totals-year-label').textContent = 'Paid for ' + totals.year + ' bills';
+    fillLines($('totals-year'), AW.totalLines(totals.thisYear, totals.overall));
+    fillLines($('totals-overall'), lines);
+  }
+
+  function fillLines(el, lines) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    lines.forEach(function (text) {
+      var span = document.createElement('span');
+      span.className = 'total-line';
+      span.textContent = text;
+      el.appendChild(span);
     });
   }
 

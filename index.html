@@ -113,6 +113,10 @@
     <!-- R4 (delete, A15) and R5 (history, A16-A17): payments -->
     <section id="payments" class="card" aria-labelledby="payments-title" hidden>
       <h2 id="payments-title">Payments</h2>
+      <dl id="payment-totals" class="facts totals" hidden>
+        <div><dt id="totals-year-label">Paid for this year's bills</dt><dd id="totals-year"></dd></div>
+        <div><dt>Paid overall</dt><dd id="totals-overall"></dd></div>
+      </dl>
       <p id="payments-empty" class="muted">No payments yet.</p>
       <ul id="payment-list" class="pay-list"></ul>
     </section>

@@ -1150,3 +1150,256 @@ describe('R4 Mark a month as paid', () => {
     assert.deepEqual(input, [a, b, c, d]);
   });
 });
+
+describe('R4 Mark a month as paid (follow-up)', () => {
+  const DEC = { y: 2026, m: 11 };
+
+  test('test_A12_add_payment_refuses_zero_negative_nan_or_non_number_amount', () => {
+    // Given a saved subscription for "Test generator" with no payments
+    const state = savedState([]);
+    const before = JSON.stringify(state);
+    for (const bad of [0, -5, NaN, '60', null, undefined, Infinity]) {
+      // When addPayment is called with an invalid amount
+      const r = AW.addPayment(state, { month: DEC, amount: bad, currency: 'USD' }, TODAY);
+      // Then it is refused with the amount error and the same state
+      assert.equal(r.ok, false, 'expected refusal for ' + String(bad));
+      assert.equal(r.error, 'Amount must be greater than 0.', 'error for ' + String(bad));
+      assert.equal(r.state, state, 'same state object for ' + String(bad));
+    }
+    assert.equal(JSON.stringify(state), before);
+  });
+
+  test('test_A15_delete_payment_without_subscription_gives_null_subscription', () => {
+    // Given a state with no subscription but one payment
+    const state = { version: 1, subscription: undefined, payments: [testPayment({ id: 'test-del' })] };
+    // When that payment is deleted
+    const r = AW.deletePayment(state, 'test-del');
+    // Then it succeeds and subscription is null, not undefined
+    assert.equal(r.ok, true);
+    assert.strictEqual(r.state.subscription, null);
+    assert.deepEqual(r.state.payments, []);
+  });
+
+  test('test_A12_amount_input_value_usd_has_two_decimals', () => {
+    // Given USD amounts / When formatted for the amount field / Then 2 decimals
+    assert.equal(AW.amountInputValue(8.3, 'USD'), '8.30');
+    assert.equal(AW.amountInputValue(120, 'USD'), '120.00');
+  });
+
+  test('test_A12_amount_input_value_lbp_whole_without_separators', () => {
+    // Given 150000 LBP / When formatted for the amount field / Then no separators, no decimals
+    assert.equal(AW.amountInputValue(150000, 'LBP'), '150000');
+  });
+
+  test('test_A12_amount_input_value_rounds_like_round_money', () => {
+    // Given 8.325 USD (float stored as 8.32499...) / When formatted / Then "8.33"
+    assert.equal(AW.amountInputValue(8.325, 'USD'), '8.33');
+    assert.equal(AW.amountInputValue(8.325, 'USD'), AW.roundMoney(8.325, 'USD').toFixed(2));
+  });
+});
+
+describe('R5 Payment history', () => {
+  function pay(y, m, overrides) {
+    return testPayment(Object.assign({
+      id: 'test-' + AW.monthKey({ y, m }),
+      month: { y, m },
+      paidOn: { y, m, d: 16 },
+    }, overrides || {}));
+  }
+
+  // ---------- A16: newest month first ----------
+
+  test('test_A16_newest_month_first_across_year_boundary', () => {
+    // Given payments for December 2026 and January 2027 (stored oldest first)
+    const dec = pay(2026, 11);
+    const jan = pay(2027, 0);
+    // When ordered for the history
+    const out = AW.paymentsNewestFirst([dec, jan]);
+    // Then January 2027 comes before December 2026
+    assert.deepEqual(out, [jan, dec]);
+  });
+
+  test('test_A16_orders_by_bill_month_even_if_older_month_paid_later', () => {
+    // Given October 2026 paid on 20 November and November 2026 paid on 1 November
+    const oct = pay(2026, 9, { paidOn: { y: 2026, m: 10, d: 20 } });
+    const nov = pay(2026, 10, { paidOn: { y: 2026, m: 10, d: 1 } });
+    // When ordered
+    const out = AW.paymentsNewestFirst([oct, nov]);
+    // Then November (the newer bill month) is first
+    assert.deepEqual(out, [nov, oct]);
+  });
+
+  test('test_A16_same_month_ties_broken_by_latest_payment_date', () => {
+    // Given two November 2026 entries paid on different days
+    const early = pay(2026, 10, { id: 'test-x', paidOn: { y: 2026, m: 10, d: 2 } });
+    const late = pay(2026, 10, { id: 'test-y', paidOn: { y: 2026, m: 10, d: 25 } });
+    // When ordered / Then the later payment date first
+    assert.deepEqual(AW.paymentsNewestFirst([early, late]), [late, early]);
+  });
+
+  test('test_A16_history_does_not_mutate_input', () => {
+    // Given an array of payments
+    const input = [pay(2026, 9), pay(2027, 0), pay(2026, 11)];
+    const snapshot = JSON.parse(JSON.stringify(input));
+    const order = input.slice();
+    // When ordered
+    const out = AW.paymentsNewestFirst(input);
+    // Then a new array is returned and the input is unchanged
+    assert.notEqual(out, input);
+    assert.deepEqual(input, order);
+    assert.deepEqual(JSON.parse(JSON.stringify(input)), snapshot);
+  });
+
+  test('test_A16_each_item_keeps_amount_date_and_currency', () => {
+    // Given a USD payment and a later LBP payment (after a currency change)
+    const usd = pay(2026, 9, { amount: 60, currency: 'USD' });
+    const lbp = pay(2026, 10, { amount: 150000, currency: 'LBP' });
+    // When ordered
+    const out = AW.paymentsNewestFirst([usd, lbp]);
+    // Then each item keeps its own month, amount, payment date and currency
+    assert.equal(out[0].currency, 'LBP');
+    assert.equal(out[0].amount, 150000);
+    assert.deepEqual(out[0].paidOn, { y: 2026, m: 10, d: 16 });
+    assert.equal(out[1].currency, 'USD');
+    assert.equal(out[1].amount, 60);
+    assert.deepEqual(out[1].month, { y: 2026, m: 9 });
+  });
+
+  test('test_A16_non_array_gives_empty_history', () => {
+    // Given no payments array / When ordered / Then []
+    assert.deepEqual(AW.paymentsNewestFirst(undefined), []);
+    assert.deepEqual(AW.paymentsNewestFirst(null), []);
+  });
+
+  // ---------- A17: totals ----------
+
+  const ZERO = { USD: 0, LBP: 0 };
+
+  test('test_A17_no_payments_gives_zero_totals', () => {
+    // Given an empty list or a non-array
+    for (const input of [[], undefined, null, 'x', {}]) {
+      // When totalled for 2026 / Then all zeros
+      assert.deepEqual(AW.paymentTotals(input, 2026),
+        { year: 2026, thisYear: ZERO, overall: ZERO }, 'for ' + JSON.stringify(input));
+    }
+  });
+
+  test('test_A17_this_year_and_overall_usd', () => {
+    // Given a 60 USD payment for November 2026 and a 55 USD payment for November 2025
+    const payments = [pay(2026, 10, { amount: 60 }), pay(2025, 10, { amount: 55 })];
+    // When totalled for 2026
+    const t = AW.paymentTotals(payments, 2026);
+    // Then this year 60 USD, overall 115 USD
+    assert.deepEqual(t, { year: 2026, thisYear: { USD: 60, LBP: 0 }, overall: { USD: 115, LBP: 0 } });
+  });
+
+  test('test_A17_this_year_is_by_bill_month_not_payment_date', () => {
+    // Given the December 2026 bill paid on 5 January 2027
+    const payments = [pay(2026, 11, { amount: 60, paidOn: { y: 2027, m: 0, d: 5 } })];
+    // When totalled for 2026 / Then it counts for 2026
+    assert.deepEqual(AW.paymentTotals(payments, 2026).thisYear, { USD: 60, LBP: 0 });
+    // When totalled for 2027 / Then this year is 0 but overall still 60
+    const t27 = AW.paymentTotals(payments, 2027);
+    assert.deepEqual(t27.thisYear, ZERO);
+    assert.deepEqual(t27.overall, { USD: 60, LBP: 0 });
+  });
+
+  test('test_A17_usd_and_lbp_kept_separate_after_currency_change', () => {
+    // Given October 2026 paid in USD and November 2026 paid in LBP
+    const payments = [
+      pay(2026, 9, { amount: 60, currency: 'USD' }),
+      pay(2026, 10, { amount: 150000, currency: 'LBP' }),
+    ];
+    // When totalled / Then each currency has its own total, never mixed
+    const t = AW.paymentTotals(payments, 2026);
+    assert.deepEqual(t.thisYear, { USD: 60, LBP: 150000 });
+    assert.deepEqual(t.overall, { USD: 60, LBP: 150000 });
+  });
+
+  test('test_A17_usd_sum_has_no_float_noise', () => {
+    // Given 0.1 USD and 0.2 USD payments
+    const payments = [pay(2026, 9, { amount: 0.1 }), pay(2026, 10, { amount: 0.2 })];
+    // When totalled / Then exactly 0.3
+    const t = AW.paymentTotals(payments, 2026);
+    assert.equal(t.thisYear.USD, 0.3);
+    assert.equal(t.overall.USD, 0.3);
+  });
+
+  test('test_A17_lbp_sums_are_whole', () => {
+    // Given LBP payments of 150000 and 89500
+    const payments = [
+      pay(2026, 9, { amount: 150000, currency: 'LBP' }),
+      pay(2026, 10, { amount: 89500, currency: 'LBP' }),
+    ];
+    // When totalled / Then 239500, a whole number
+    const t = AW.paymentTotals(payments, 2026);
+    assert.equal(t.overall.LBP, 239500);
+    assert.ok(Number.isInteger(t.overall.LBP));
+  });
+
+  test('test_A17_invalid_entries_are_ignored', () => {
+    // Given one valid payment plus broken entries
+    const payments = [
+      pay(2026, 10, { amount: 60 }),
+      null,
+      'junk',
+      pay(2026, 9, { amount: -5 }),
+      pay(2026, 8, { amount: 0 }),
+      pay(2026, 7, { amount: '40' }),
+      pay(2026, 6, { currency: 'EUR' }),
+      pay(2026, 5, { month: { y: 2026, m: 12 } }),
+      pay(2026, 4, { id: '' }),
+      pay(2026, 3, { paidOn: { y: 2026, m: 1, d: 30 } }),
+    ];
+    // When totalled / Then only the valid 60 USD counts
+    assert.deepEqual(AW.paymentTotals(payments, 2026),
+      { year: 2026, thisYear: { USD: 60, LBP: 0 }, overall: { USD: 60, LBP: 0 } });
+  });
+
+  test('test_A17_totals_do_not_mutate_input', () => {
+    // Given payments
+    const input = [pay(2026, 10, { amount: 60 }), pay(2025, 10, { amount: 0.1 })];
+    const snapshot = JSON.parse(JSON.stringify(input));
+    // When totalled / Then input unchanged
+    AW.paymentTotals(input, 2026);
+    assert.deepEqual(JSON.parse(JSON.stringify(input)), snapshot);
+    assert.equal(input.length, 2);
+  });
+
+  // ---------- A17: display lines ----------
+
+  test('test_A17_total_lines_usd_then_lbp', () => {
+    // Given totals with both currencies
+    const t = AW.paymentTotals([
+      pay(2026, 9, { amount: 1234.5, currency: 'USD' }),
+      pay(2026, 10, { amount: 1500000, currency: 'LBP' }),
+    ], 2026);
+    // When turned into lines / Then USD first, then LBP, via formatMoney
+    assert.deepEqual(AW.totalLines(t.thisYear, t.overall), ['1,234.50 USD', '1,500,000 LBP']);
+    assert.deepEqual(AW.totalLines(t.overall, t.overall), ['1,234.50 USD', '1,500,000 LBP']);
+  });
+
+  test('test_A17_total_lines_only_currencies_with_payments', () => {
+    // Given only USD payments
+    const t = AW.paymentTotals([pay(2026, 10, { amount: 60 })], 2026);
+    // When turned into lines / Then no LBP line
+    assert.deepEqual(AW.totalLines(t.thisYear, t.overall), ['60.00 USD']);
+  });
+
+  test('test_A17_total_lines_show_zero_for_currency_paid_only_in_other_years', () => {
+    // Given a USD payment in 2025 and an LBP payment in 2025, totalled for 2026
+    const t = AW.paymentTotals([
+      pay(2025, 10, { amount: 55 }),
+      pay(2025, 11, { amount: 150000, currency: 'LBP' }),
+    ], 2026);
+    // When this year's lines are built / Then honest zeros
+    assert.deepEqual(AW.totalLines(t.thisYear, t.overall), ['0.00 USD', '0 LBP']);
+  });
+
+  test('test_A17_total_lines_empty_without_payments', () => {
+    // Given no payments / When lines are built / Then []
+    const t = AW.paymentTotals([], 2026);
+    assert.deepEqual(AW.totalLines(t.thisYear, t.overall), []);
+    assert.deepEqual(AW.totalLines(t.overall, t.overall), []);
+  });
+});

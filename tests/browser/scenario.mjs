@@ -93,7 +93,7 @@ export async function scenario(page, check, size) {
   const overdueText = await page.text('#overdue-warning');
   const defaultLabel = await page.eval(`document.querySelector('#payMonth').selectedOptions[0].textContent`);
   check(overdueText.includes(defaultLabel), `A12 default month is the overdue month (${defaultLabel})`);
-  check((await page.value('#payAmount')) === '120', 'A12 default amount is the monthly bill');
+  check((await page.value('#payAmount')) === '120.00', 'A12 default amount is the monthly bill');
   const optionCount = await page.eval(`document.querySelectorAll('#payMonth option').length`);
   check(optionCount === 15, 'A12 15 months to choose from (12 back to 2 ahead)');
 
@@ -129,4 +129,40 @@ export async function scenario(page, check, size) {
   // Pay it again so the next steps have a payment.
   await page.click('#pay-btn');
   check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 1, 'A12 paid again after delete');
+
+  // ---- R5: payment history ----
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+  const monthIdx = (label) => { const [name, y] = label.split(' '); return Number(y) * 12 + MONTHS.indexOf(name); };
+  const rowsInfo = () => page.eval(`[...document.querySelectorAll('#payment-list li')].map(li => ({
+    month: li.querySelector('.pay-month').textContent,
+    amount: li.querySelector('.pay-amount').textContent.replace(/^ · /, ''),
+    date: li.querySelector('.pay-date').textContent }))`);
+
+  check(await page.visible('#payment-totals'), 'A17 totals shown once there is a payment');
+  await page.click('#pay-btn'); // pays the next default month
+  let rows = await rowsInfo();
+  check(rows.length === 2, 'A16 two paid months listed');
+  check(monthIdx(rows[0].month) > monthIdx(rows[1].month), `A16 newest month first (${rows.map((r) => r.month).join(', ')})`);
+  check(rows.every((r) => r.amount === '120.00 USD' && r.date.startsWith('Paid on ')), 'A16 each row has amount and payment date');
+  check((await page.text('#totals-overall')) === '240.00 USD', 'A17 total overall');
+  const year = new Date().getFullYear();
+  const expectYear = rows.filter((r) => r.month.endsWith(String(year))).length * 120;
+  check((await page.text('#totals-year')) === `${expectYear.toFixed(2)} USD`, `A17 total for ${year} bills by bill month`);
+  check((await page.text('#totals-year-label')) === `Paid for ${year} bills`, 'A17 year label');
+
+  // Change the currency: old payments keep USD, totals stay per currency.
+  await page.click('#edit-btn');
+  await page.fill('#currency', 'LBP');
+  await page.fill('#pricePerAmp', '100000');
+  await page.click('#save-btn');
+  check((await page.value('#payAmount')) === '1000000', 'A12 default amount follows the new LBP bill');
+  await page.click('#pay-btn');
+  rows = await rowsInfo();
+  check(rows.length === 3, 'A16 three paid months listed');
+  check(rows.filter((r) => r.amount.endsWith('USD')).length === 2, 'old payments keep their USD currency');
+  const overallLines = await page.eval(`[...document.querySelectorAll('#totals-overall .total-line')].map(s => s.textContent)`);
+  check(JSON.stringify(overallLines) === JSON.stringify(['240.00 USD', '1,000,000 LBP']), `A17 overall per currency (${overallLines.join(' / ')})`);
+  check(await page.noSidewaysScroll(), 'no sideways scroll with two currencies');
+  await page.screenshot(`${size}-7-history`);
 }
