@@ -796,3 +796,357 @@ describe('R2 Monthly bill (follow-up)', () => {
     assert.equal(AW.monthlyBill(Object.assign({}, s, { currency: 'LBP' })), null);
   });
 });
+
+// =====================================================================
+describe('R4 Mark a month as paid', () => {
+  // Today 7 December 2026: pay range is December 2025 - February 2027.
+  const JAN_TODAY = { y: 2027, m: 0, d: 10 }; // 10 January 2027
+
+  function keys(months) { return months.map(AW.monthKey); }
+
+  function paidMonth(y, m, overrides) {
+    return testPayment(Object.assign({
+      id: 'test-' + AW.monthKey({ y, m }),
+      month: { y, m },
+      paidOn: { y: 2026, m: 11, d: 1 },
+    }, overrides || {}));
+  }
+
+  // ---------- month keys ----------
+
+  test('test_A12_month_key_round_trip', () => {
+    // Given December 2026 as { y, m }
+    // When converted to a key and back / Then "2026-12" and the same month
+    assert.equal(AW.monthKey({ y: 2026, m: 11 }), '2026-12');
+    assert.equal(AW.monthKey({ y: 2027, m: 0 }), '2027-01');
+    assert.deepEqual(AW.parseMonthKey('2026-12'), { y: 2026, m: 11 });
+    assert.deepEqual(AW.parseMonthKey('2027-01'), { y: 2027, m: 0 });
+  });
+
+  test('test_A12_bad_month_keys_give_null', () => {
+    // Given malformed month keys
+    for (const bad of ['2026-13', '2026-00', '2026-1', '', null, undefined, 'abc', '2026-12-01']) {
+      // When parsed / Then null
+      assert.equal(AW.parseMonthKey(bad), null, 'expected null for ' + String(bad));
+    }
+  });
+
+  // ---------- A12 choices and range ----------
+
+  test('test_A12_choices_are_12_back_to_2_ahead_crossing_the_year', () => {
+    // Given today 7 December 2026 and no payments
+    // When the month choices are listed
+    const c = AW.paymentMonthChoices(TODAY, []);
+    // Then 15 months, oldest first, December 2025 to February 2027
+    assert.equal(c.length, 15);
+    assert.equal(AW.monthKey(c[0]), '2025-12');
+    assert.equal(AW.monthKey(c[14]), '2027-02');
+    assert.deepEqual(keys(c), [
+      '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07',
+      '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02',
+    ]);
+  });
+
+  test('test_A12_choices_in_january_start_january_of_previous_year', () => {
+    // Given today 10 January 2027
+    // When the month choices are listed
+    const c = AW.paymentMonthChoices(JAN_TODAY, []);
+    // Then January 2026 to March 2027
+    assert.equal(c.length, 15);
+    assert.equal(AW.monthKey(c[0]), '2026-01');
+    assert.equal(AW.monthKey(c[14]), '2027-03');
+  });
+
+  test('test_A12_month_13_back_or_3_ahead_is_refused', () => {
+    // Given a USD subscription and today 7 December 2026
+    const state = savedState([]);
+    for (const month of ['2025-11', '2027-03', '2020-06', '2030-01']) {
+      // When paying a month outside the range
+      const r = AW.validatePayment({ month, amount: '60' }, state.subscription, [], TODAY);
+      // Then refused with the month error
+      assert.equal(r.ok, false, month);
+      assert.equal(r.value, null);
+      assert.equal(r.errors.month, 'Month must be one of the listed months.');
+    }
+    // And the range edges are accepted
+    for (const month of ['2025-12', '2027-02']) {
+      assert.equal(AW.validatePayment({ month, amount: '60' }, state.subscription, [], TODAY).ok, true, month);
+    }
+  });
+
+  test('test_A12_unparsable_month_is_refused', () => {
+    // Given a subscription
+    const state = savedState([]);
+    for (const month of ['', 'abc', '2026-13', null]) {
+      // When the month cannot be parsed / Then the month error is shown
+      const r = AW.validatePayment({ month, amount: '60' }, state.subscription, [], TODAY);
+      assert.equal(r.ok, false);
+      assert.equal(r.errors.month, 'Month must be one of the listed months.');
+    }
+  });
+
+  // ---------- A12 default month ----------
+
+  test('test_A12_default_is_overdue_month', () => {
+    // Given billing day 5, created October 2026, nothing paid, today 7 December 2026
+    const state = savedState([], { billingDay: '5' }, { y: 2026, m: 9, d: 1 });
+    // When the default month is chosen
+    const d = AW.defaultPaymentMonth(TODAY, state.subscription, state.payments);
+    // Then December 2026 (overdue since 5 Dec), not January (next bill)
+    assert.deepEqual(AW.overdue(TODAY, state.subscription, []).month, { y: 2026, m: 11 });
+    assert.deepEqual(d, { y: 2026, m: 11 });
+  });
+
+  test('test_A12_default_is_next_bill_month_when_nothing_overdue', () => {
+    // Given billing day 15, created today 7 December 2026, nothing paid
+    const state = savedState([]);
+    // When the default month is chosen / Then December 2026 (due 15 Dec)
+    assert.equal(AW.overdue(TODAY, state.subscription, []), null);
+    assert.deepEqual(AW.defaultPaymentMonth(TODAY, state.subscription, []), { y: 2026, m: 11 });
+    // And with December paid, the next bill month is January 2027
+    const paid = [paidMonth(2026, 11)];
+    assert.deepEqual(AW.defaultPaymentMonth(TODAY, state.subscription, paid), { y: 2027, m: 0 });
+  });
+
+  test('test_A12_default_falls_back_when_next_months_are_prepaid', () => {
+    // Given December 2026, January and February 2027 already paid (next bill is March 2027, outside range)
+    const paid = [paidMonth(2026, 11), paidMonth(2027, 0), paidMonth(2027, 1)];
+    const state = savedState(paid);
+    // When the default month is chosen
+    const d = AW.defaultPaymentMonth(TODAY, state.subscription, paid);
+    // Then the latest choice before it: November 2026
+    assert.deepEqual(d, { y: 2026, m: 10 });
+  });
+
+  test('test_A12_default_is_null_when_every_month_is_paid_or_no_subscription', () => {
+    // Given every month from December 2025 to February 2027 is paid
+    const paid = AW.paymentMonthChoices(TODAY, []).map((mo) => paidMonth(mo.y, mo.m));
+    const state = savedState(paid);
+    // When choices and default are computed / Then none
+    assert.deepEqual(AW.paymentMonthChoices(TODAY, paid), []);
+    assert.equal(AW.defaultPaymentMonth(TODAY, state.subscription, paid), null);
+    // And with no subscription the default is null
+    assert.equal(AW.defaultPaymentMonth(TODAY, null, []), null);
+  });
+
+  test('test_A12_billing_day_31_on_30_april_defaults_to_april', () => {
+    // Given billing day 31, created and today 30 April 2026 (April due date clamps to 30)
+    const today = { y: 2026, m: 3, d: 30 };
+    const state = savedState([], { billingDay: '31' }, today);
+    // When the default month is chosen / Then April 2026
+    assert.deepEqual(AW.defaultPaymentMonth(today, state.subscription, []), { y: 2026, m: 3 });
+  });
+
+  // ---------- A12 saving a payment ----------
+
+  test('test_A12_payment_is_saved_with_paid_on_today', () => {
+    // Given a USD subscription and no payments
+    const state = savedState([]);
+    const v = AW.validatePayment({ month: '2026-12', amount: '60' }, state.subscription, [], TODAY);
+    assert.equal(v.ok, true);
+    assert.deepEqual(v.value, { month: { y: 2026, m: 11 }, amount: 60, currency: 'USD' });
+    // When the payment is added
+    const r = AW.addPayment(state, v.value, TODAY);
+    // Then it is saved, dated today, with a readable id, and the input state is not changed
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.payment, {
+      id: 'pay-2026-12', month: { y: 2026, m: 11 }, amount: 60, currency: 'USD', paidOn: { y: 2026, m: 11, d: 7 },
+    });
+    assert.equal(r.state.payments.length, 1);
+    assert.deepEqual(r.state.payments[0], r.payment);
+    assert.equal(r.state.subscription, state.subscription);
+    assert.equal(state.payments.length, 0, 'input state not mutated');
+    assert.notEqual(r.state, state);
+  });
+
+  test('test_A12_amount_is_rounded_for_currency', () => {
+    // Given a USD subscription / When "8.325" is entered / Then 8.33
+    const usd = savedState([]);
+    const r1 = AW.validatePayment({ month: '2026-12', amount: '8.325' }, usd.subscription, [], TODAY);
+    assert.equal(r1.ok, true);
+    assert.equal(r1.value.amount, 8.33);
+    // Given an LBP subscription / When "150000.6" is entered / Then 150001
+    const lbp = savedState([], { currency: 'LBP', pricePerAmp: '100000' });
+    const r2 = AW.validatePayment({ month: '2026-12', amount: '150000.6' }, lbp.subscription, [], TODAY);
+    assert.equal(r2.ok, true);
+    assert.equal(r2.value.amount, 150001);
+    assert.equal(r2.value.currency, 'LBP');
+  });
+
+  test('test_A12_currency_comes_from_subscription_and_old_payments_keep_theirs', () => {
+    // Given a USD subscription with November paid in USD
+    let state = savedState([]);
+    const v1 = AW.validatePayment({ month: '2026-11', amount: '60' }, state.subscription, state.payments, TODAY);
+    state = AW.addPayment(state, v1.value, TODAY).state;
+    // When the currency is changed to LBP and December is paid
+    const changed = AW.validateSubscription(validForm({ currency: 'LBP', pricePerAmp: '100000' }));
+    state = AW.saveSubscription(state, changed.value, TODAY);
+    const v2 = AW.validatePayment({ month: '2026-12', amount: '500000' }, state.subscription, state.payments, TODAY);
+    state = AW.addPayment(state, v2.value, TODAY).state;
+    // Then the new payment is LBP and the old one stays USD
+    const byId = Object.fromEntries(state.payments.map((p) => [p.id, p]));
+    assert.equal(byId['pay-2026-11'].currency, 'USD');
+    assert.equal(byId['pay-2026-11'].amount, 60);
+    assert.equal(byId['pay-2026-12'].currency, 'LBP');
+    assert.equal(byId['pay-2026-12'].amount, 500000);
+  });
+
+  test('test_A12_no_subscription_gives_form_error', () => {
+    // Given no subscription
+    for (const s of [null, undefined]) {
+      // When a payment is validated / Then a form error and no value
+      const r = AW.validatePayment({ month: '2026-12', amount: '60' }, s, [], TODAY);
+      assert.equal(r.ok, false);
+      assert.equal(r.value, null);
+      assert.ok(r.errors.form);
+    }
+    // And addPayment refuses with the same state
+    const empty = AW.createEmptyState();
+    const r = AW.addPayment(empty, { month: { y: 2026, m: 11 }, amount: 60, currency: 'USD' }, TODAY);
+    assert.equal(r.ok, false);
+    assert.ok(r.error);
+    assert.equal(r.state, empty);
+  });
+
+  // ---------- A13 ----------
+
+  test('test_A13_month_cannot_be_paid_twice', () => {
+    // Given December 2026 already paid
+    const state = savedState([paidMonth(2026, 11)]);
+    // When December is validated again / Then refused with "already paid"
+    const v = AW.validatePayment({ month: '2026-12', amount: '60' }, state.subscription, state.payments, TODAY);
+    assert.equal(v.ok, false);
+    assert.equal(v.value, null);
+    assert.equal(v.errors.month, 'That month is already paid.');
+    // When addPayment is called anyway / Then refused and the state is unchanged
+    const r = AW.addPayment(state, { month: { y: 2026, m: 11 }, amount: 60, currency: 'USD' }, TODAY);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /already paid/);
+    assert.equal(r.state, state);
+    assert.equal(state.payments.length, 1);
+  });
+
+  test('test_A13_paid_month_is_removed_from_choices', () => {
+    // Given November 2026 paid
+    const paid = [paidMonth(2026, 10)];
+    // When the choices are listed / Then 14 months without November 2026
+    const c = keys(AW.paymentMonthChoices(TODAY, paid));
+    assert.equal(c.length, 14);
+    assert.ok(!c.includes('2026-11'));
+    assert.ok(c.includes('2026-10') && c.includes('2026-12'));
+  });
+
+  // ---------- A14 ----------
+
+  test('test_A14_amount_must_be_greater_than_zero', () => {
+    // Given a USD subscription
+    const usd = savedState([]);
+    const cases = [
+      ['0', 'Amount must be greater than 0.'],
+      ['-5', 'Amount must be greater than 0.'],
+      ['0.004', 'Amount must be greater than 0.'],
+      ['', 'Amount must be a number.'],
+      ['abc', 'Amount must be a number.'],
+      ['12,5', 'Amount must be a number.'],
+    ];
+    for (const [amount, msg] of cases) {
+      // When the amount is entered / Then refused with an error naming Amount
+      const r = AW.validatePayment({ month: '2026-12', amount }, usd.subscription, [], TODAY);
+      assert.equal(r.ok, false, 'amount ' + JSON.stringify(amount));
+      assert.equal(r.value, null);
+      assert.equal(r.errors.amount, msg, 'amount ' + JSON.stringify(amount));
+      assert.match(r.errors.amount, /Amount/);
+      assert.equal(r.errors.month, undefined, 'month is valid');
+    }
+    // Given an LBP subscription / When "0.4" is entered / Then it rounds to 0 and is refused
+    const lbp = savedState([], { currency: 'LBP', pricePerAmp: '100000' });
+    const r = AW.validatePayment({ month: '2026-12', amount: '0.4' }, lbp.subscription, [], TODAY);
+    assert.equal(r.ok, false);
+    assert.equal(r.errors.amount, 'Amount must be greater than 0.');
+  });
+
+  test('test_A14_empty_form_reports_month_and_amount', () => {
+    // Given a subscription / When the form is empty / Then both fields have errors
+    const state = savedState([]);
+    const r = AW.validatePayment({}, state.subscription, [], TODAY);
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.month);
+    assert.ok(r.errors.amount);
+  });
+
+  // ---------- A15 ----------
+
+  test('test_A15_delete_removes_only_that_payment', () => {
+    // Given November and December 2026 paid
+    const nov = paidMonth(2026, 10, { id: 'pay-2026-11' });
+    const dec = paidMonth(2026, 11, { id: 'pay-2026-12' });
+    const state = savedState([nov, dec]);
+    // When December is deleted
+    const r = AW.deletePayment(state, 'pay-2026-12');
+    // Then only November remains (unchanged) and the input state is not mutated
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.state.payments, [nov]);
+    assert.equal(r.state.subscription, state.subscription);
+    assert.equal(state.payments.length, 2);
+    // And December is offered again and can be paid
+    assert.ok(keys(AW.paymentMonthChoices(TODAY, r.state.payments)).includes('2026-12'));
+    const v = AW.validatePayment({ month: '2026-12', amount: '60' }, r.state.subscription, r.state.payments, TODAY);
+    assert.equal(v.ok, true);
+  });
+
+  test('test_A15_unknown_id_is_refused', () => {
+    // Given one payment
+    const state = savedState([paidMonth(2026, 10, { id: 'pay-2026-11' })]);
+    // When an unknown id is deleted / Then ok is false and the state is the same
+    const r = AW.deletePayment(state, 'pay-1999-01');
+    assert.equal(r.ok, false);
+    assert.equal(r.state, state);
+    assert.equal(state.payments.length, 1);
+  });
+
+  test('test_A15_ids_stay_unique_after_pay_delete_pay', () => {
+    // Given an empty subscription
+    let state = savedState([]);
+    const pay = (month) => {
+      const v = AW.validatePayment({ month, amount: '60' }, state.subscription, state.payments, TODAY);
+      assert.equal(v.ok, true, month);
+      const r = AW.addPayment(state, v.value, TODAY);
+      assert.equal(r.ok, true);
+      state = r.state;
+      return r.payment;
+    };
+    // When December and November are paid, December deleted, then December paid again
+    const first = pay('2026-12');
+    pay('2026-11');
+    state = AW.deletePayment(state, first.id).state;
+    pay('2026-12');
+    // Then all ids are unique and December is paid once
+    const ids = state.payments.map((p) => p.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal(state.payments.filter((p) => AW.monthKey(p.month) === '2026-12').length, 1);
+  });
+
+  test('test_A15_make_payment_id_adds_suffix_when_taken', () => {
+    // Given ids "pay-2026-12" and "pay-2026-12-2" exist (e.g. an older record)
+    const month = { y: 2026, m: 11 };
+    // When a new id is made / Then the next free suffix is used
+    assert.equal(AW.makePaymentId([], month), 'pay-2026-12');
+    assert.equal(AW.makePaymentId([{ id: 'pay-2026-12' }], month), 'pay-2026-12-2');
+    assert.equal(AW.makePaymentId([{ id: 'pay-2026-12' }, { id: 'pay-2026-12-2' }], month), 'pay-2026-12-3');
+  });
+
+  // ---------- ordering helper (used by R5 history) ----------
+
+  test('test_A16_payments_newest_first_sorted_copy', () => {
+    // Given payments in mixed order
+    const a = paidMonth(2026, 10, { id: 'b', paidOn: { y: 2026, m: 10, d: 1 } });
+    const b = paidMonth(2026, 11, { id: 'a', paidOn: { y: 2026, m: 11, d: 1 } });
+    const c = paidMonth(2026, 10, { id: 'c', paidOn: { y: 2026, m: 10, d: 20 } });
+    const d = paidMonth(2026, 10, { id: 'a', paidOn: { y: 2026, m: 10, d: 1 } });
+    const input = [a, b, c, d];
+    // When sorted / Then month desc, then paidOn desc, then id; input unchanged
+    const out = AW.paymentsNewestFirst(input);
+    assert.deepEqual(out, [b, c, d, a]);
+    assert.deepEqual(input, [a, b, c, d]);
+  });
+});

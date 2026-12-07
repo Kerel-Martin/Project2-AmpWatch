@@ -83,6 +83,39 @@
         <div><dt>Billing day</dt><dd id="sum-day"></dd></div>
       </dl>
     </section>
+
+    <!-- R4: mark a month as paid -->
+    <section id="pay" class="card" aria-labelledby="pay-title" hidden>
+      <h2 id="pay-title">Mark a month as paid</h2>
+      <form id="pay-form" novalidate>
+        <div class="row">
+          <div class="field">
+            <label for="payMonth">Month</label>
+            <select id="payMonth" name="payMonth" aria-describedby="payMonth-error"></select>
+            <p id="payMonth-error" class="error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="payAmount">Amount (<span id="payCurrency"></span>)</label>
+            <input id="payAmount" name="payAmount" type="text" inputmode="decimal" autocomplete="off"
+                   aria-describedby="payAmount-error">
+            <p id="payAmount-error" class="error" hidden></p>
+          </div>
+        </div>
+        <p id="pay-form-error" class="error" hidden></p>
+        <div class="actions">
+          <button type="submit" id="pay-btn" class="btn btn-primary">Mark as paid</button>
+        </div>
+      </form>
+      <p id="pay-all-paid" class="muted" hidden></p>
+      <p id="pay-status" class="sr-only" aria-live="polite"></p>
+    </section>
+
+    <!-- R4 (delete, A15) and R5 (history, A16-A17): payments -->
+    <section id="payments" class="card" aria-labelledby="payments-title" hidden>
+      <h2 id="payments-title">Payments</h2>
+      <p id="payments-empty" class="muted">No payments yet.</p>
+      <ul id="payment-list" class="pay-list"></ul>
+    </section>
   </main>
 
   <footer class="foot">

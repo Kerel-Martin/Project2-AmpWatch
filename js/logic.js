@@ -269,6 +269,137 @@
     return JSON.stringify(state);
   }
 
+  // ---------- R4: mark a month as paid ----------
+
+  var PAY_MONTHS_BACK = 12;
+  var PAY_MONTHS_AHEAD = 2;
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  // { y: 2026, m: 11 } <-> "2026-12" (for the month <select>).
+  function monthKey(month) {
+    return month.y + '-' + pad2(month.m + 1);
+  }
+
+  function parseMonthKey(str) {
+    var match = /^(\d{4})-(\d{2})$/.exec(String(str == null ? '' : str));
+    if (!match) return null;
+    var m = Number(match[2]) - 1;
+    if (m < 0 || m > 11) return null;
+    return { y: Number(match[1]), m: m };
+  }
+
+  function monthIndex(month) { return month.y * 12 + month.m; }
+
+  // A12: months from 12 back to 2 ahead of today, oldest first, without paid months.
+  function paymentMonthChoices(today, payments) {
+    var start = addMonths({ y: today.y, m: today.m }, -PAY_MONTHS_BACK);
+    var out = [];
+    for (var i = 0; i <= PAY_MONTHS_BACK + PAY_MONTHS_AHEAD; i++) {
+      var month = addMonths(start, i);
+      if (!isMonthPaid(payments, month)) out.push(month);
+    }
+    return out;
+  }
+
+  function isInPayRange(today, month) {
+    var t = monthIndex({ y: today.y, m: today.m });
+    var i = monthIndex(month);
+    return i >= t - PAY_MONTHS_BACK && i <= t + PAY_MONTHS_AHEAD;
+  }
+
+  // A12: the overdue month if there is one, otherwise the month of the next
+  // bill. If that month is not a choice (later months prepaid), the latest
+  // choice before it. Null when nothing can be paid.
+  function defaultPaymentMonth(today, subscription, payments) {
+    if (!isObject(subscription)) return null;
+    var choices = paymentMonthChoices(today, payments);
+    if (choices.length === 0) return null;
+    var late = overdue(today, subscription, payments);
+    var next = nextDue(today, subscription, payments);
+    var want = late ? late.month : next.month;
+    var best = null;
+    for (var i = 0; i < choices.length; i++) {
+      if (sameMonth(choices[i], want)) return choices[i];
+      if (monthIndex(choices[i]) < monthIndex(want)) best = choices[i];
+    }
+    return best || choices[0];
+  }
+
+  // A12-A14: check the pay form. Input is { month: "YYYY-MM", amount: "60" }.
+  // The payment uses the subscription's currency; the amount is rounded.
+  function validatePayment(input, subscription, payments, today) {
+    input = input || {};
+    var errors = {};
+    if (!isObject(subscription) || CURRENCIES.indexOf(subscription.currency) === -1) {
+      return { ok: false, errors: { form: 'Set up your subscription first.' }, value: null };
+    }
+    var currency = subscription.currency;
+
+    var month = parseMonthKey(input.month);
+    if (!month || !isInPayRange(today, month)) errors.month = 'Month must be one of the listed months.';
+    else if (isMonthPaid(payments, month)) errors.month = 'That month is already paid.';
+
+    var amount = parseNumber(input.amount);
+    if (isNaN(amount)) errors.amount = 'Amount must be a number.';
+    else {
+      amount = roundMoney(amount, currency);
+      if (!(amount > 0) || !isFinite(amount)) errors.amount = 'Amount must be greater than 0.';
+    }
+
+    var ok = Object.keys(errors).length === 0;
+    return {
+      ok: ok,
+      errors: errors,
+      value: ok ? { month: month, amount: amount, currency: currency } : null,
+    };
+  }
+
+  // A unique, readable id: "pay-2026-12", or "pay-2026-12-2" if taken.
+  function makePaymentId(payments, month) {
+    var base = 'pay-' + monthKey(month);
+    var taken = {};
+    (Array.isArray(payments) ? payments : []).forEach(function (p) { if (p) taken[p.id] = true; });
+    if (!taken[base]) return base;
+    for (var n = 2; ; n++) if (!taken[base + '-' + n]) return base + '-' + n;
+  }
+
+  // A12, A13: record a payment dated today. Pure; never pays a month twice.
+  function addPayment(state, value, today) {
+    var payments = state && Array.isArray(state.payments) ? state.payments : [];
+    if (!state || !state.subscription) return { ok: false, error: 'Set up your subscription first.', state: state };
+    if (isMonthPaid(payments, value.month)) return { ok: false, error: 'That month is already paid.', state: state };
+    var payment = {
+      id: makePaymentId(payments, value.month),
+      month: { y: value.month.y, m: value.month.m },
+      amount: value.amount,
+      currency: value.currency,
+      paidOn: { y: today.y, m: today.m, d: today.d },
+    };
+    return {
+      ok: true,
+      payment: payment,
+      state: { version: 1, subscription: state.subscription, payments: payments.concat([payment]) },
+    };
+  }
+
+  // A15: delete one payment by id. Pure.
+  function deletePayment(state, id) {
+    var payments = state && Array.isArray(state.payments) ? state.payments : [];
+    var kept = payments.filter(function (p) { return p.id !== id; });
+    if (kept.length === payments.length) return { ok: false, state: state };
+    return { ok: true, state: { version: 1, subscription: state.subscription, payments: kept } };
+  }
+
+  // Newest bill month first; then latest payment date; then id.
+  function paymentsNewestFirst(payments) {
+    return (Array.isArray(payments) ? payments : []).slice().sort(function (a, b) {
+      return (monthIndex(b.month) - monthIndex(a.month)) ||
+        compareDates(b.paidOn, a.paidOn) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
+  }
+
   var api = {
     STORAGE_KEY: STORAGE_KEY,
     CURRENCIES: CURRENCIES,
@@ -294,6 +425,15 @@
     saveSubscription: saveSubscription,
     parseState: parseState,
     serializeState: serializeState,
+    monthKey: monthKey,
+    parseMonthKey: parseMonthKey,
+    paymentMonthChoices: paymentMonthChoices,
+    defaultPaymentMonth: defaultPaymentMonth,
+    validatePayment: validatePayment,
+    makePaymentId: makePaymentId,
+    addPayment: addPayment,
+    deletePayment: deletePayment,
+    paymentsNewestFirst: paymentsNewestFirst,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

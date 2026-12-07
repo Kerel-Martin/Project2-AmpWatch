@@ -143,6 +143,26 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
+/* ---------- payments ---------- */
+
+.muted { color: var(--muted); margin: 0; }
+
+.pay-list { list-style: none; margin: 0; padding: 0; }
+.pay-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.pay-list li:first-child { border-top: 0; }
+.pay-info { min-width: 0; flex: 1 1 160px; }
+.pay-month { font-weight: 600; }
+.pay-amount { font-weight: 600; color: var(--ok); white-space: nowrap; }
+.pay-date { display: block; color: var(--muted); font-size: 0.85rem; }
+
 /* ---------- laptop ---------- */
 
 @media (min-width: 600px) {

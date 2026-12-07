@@ -6,8 +6,11 @@
   var FIELDS = ['provider', 'amps', 'pricePerAmp', 'currency', 'billingDay'];
   var $ = function (id) { return document.getElementById(id); };
 
+  var PAY_FIELDS = ['payMonth', 'payAmount'];
+
   var state = AW.createEmptyState();
   var editing = false;
+  var resetPayForm = true; // refill the pay form defaults on the next render
 
   // ---------- storage (never crashes: blocked storage shows a message) ----------
 
@@ -43,6 +46,8 @@
     $('cancel-edit-btn').hidden = !editing;
     $('setup-title').textContent = editing ? 'Edit your subscription' : 'Set up your subscription';
     $('save-btn').textContent = editing ? 'Save changes' : 'Save subscription';
+    $('pay').hidden = !sub || editing;
+    $('payments').hidden = !sub || editing;
     if (!sub) return;
 
     $('sum-provider').textContent = sub.provider;
@@ -63,13 +68,132 @@
       $('overdue-warning').textContent = 'Overdue: the ' + AW.formatMonth(late.month) +
         ' bill was due on ' + AW.formatDate(late.date) + ' and is not marked as paid.';
     }
+
+    renderPayForm(now);
+    renderPayments();
+  }
+
+  // ---------- R4: mark a month as paid ----------
+
+  function renderPayForm(now) {
+    var sub = state.subscription;
+    var select = $('payMonth');
+    var choices = AW.paymentMonthChoices(now, state.payments);
+    var keep = resetPayForm ? null : select.value;
+    var def = AW.defaultPaymentMonth(now, sub, state.payments);
+
+    while (select.firstChild) select.removeChild(select.firstChild);
+    choices.forEach(function (month) {
+      var opt = document.createElement('option');
+      opt.value = AW.monthKey(month);
+      opt.textContent = AW.formatMonth(month);
+      select.appendChild(opt);
+    });
+    var keys = choices.map(AW.monthKey);
+    if (keep && keys.indexOf(keep) !== -1) select.value = keep;
+    else if (def) select.value = AW.monthKey(def);
+
+    $('payCurrency').textContent = sub.currency;
+    if (resetPayForm) {
+      var bill = AW.monthlyBill(sub);
+      $('payAmount').value = bill === null ? '' : String(bill);
+      showFieldErrors(PAY_FIELDS, {});
+      $('pay-form-error').hidden = true;
+      resetPayForm = false;
+    }
+
+    var none = choices.length === 0;
+    $('pay-form').hidden = none;
+    $('pay-all-paid').hidden = !none;
+    if (none) $('pay-all-paid').textContent = 'Every month you can choose is already paid.';
+  }
+
+  function onPaySubmit(ev) {
+    ev.preventDefault();
+    var now = today();
+    var input = { month: $('payMonth').value, amount: $('payAmount').value };
+    var result = AW.validatePayment(input, state.subscription, state.payments, now);
+    var errors = { payMonth: result.errors.month, payAmount: result.errors.amount };
+    var first = showFieldErrors(PAY_FIELDS, errors);
+    $('pay-form-error').textContent = result.errors.form || '';
+    $('pay-form-error').hidden = !result.errors.form;
+    if (!result.ok) {
+      $('pay-status').textContent = 'Not saved. Please fix the highlighted fields.';
+      if (first) first.focus();
+      return;
+    }
+    var added = AW.addPayment(state, result.value, now);
+    if (!added.ok) {
+      showFieldErrors(PAY_FIELDS, { payMonth: added.error });
+      return;
+    }
+    state = added.state;
+    save();
+    resetPayForm = true;
+    render();
+    $('pay-status').textContent = AW.formatMonth(added.payment.month) + ' marked as paid.';
+  }
+
+  // ---------- payments list (delete: A15; history: R5) ----------
+
+  function renderPayments() {
+    var list = $('payment-list');
+    while (list.firstChild) list.removeChild(list.firstChild);
+    var rows = AW.paymentsNewestFirst(state.payments);
+    $('payments-empty').hidden = rows.length > 0;
+    rows.forEach(function (p) {
+      var li = document.createElement('li');
+      var info = document.createElement('div');
+      info.className = 'pay-info';
+      var month = document.createElement('span');
+      month.className = 'pay-month';
+      month.textContent = AW.formatMonth(p.month);
+      var amount = document.createElement('span');
+      amount.className = 'pay-amount';
+      amount.textContent = ' · ' + AW.formatMoney(p.amount, p.currency);
+      var date = document.createElement('span');
+      date.className = 'pay-date';
+      date.textContent = 'Paid on ' + AW.formatDate(p.paidOn);
+      info.appendChild(month);
+      info.appendChild(amount);
+      info.appendChild(date);
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn btn-small btn-danger pay-delete';
+      del.textContent = 'Delete';
+      del.setAttribute('data-id', p.id);
+      del.setAttribute('aria-label', 'Delete payment for ' + AW.formatMonth(p.month));
+      li.appendChild(info);
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+  }
+
+  function onPaymentListClick(ev) {
+    var btn = ev.target.closest('button.pay-delete');
+    if (!btn) return;
+    var id = btn.getAttribute('data-id');
+    var p = state.payments.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    if (!window.confirm('Delete the payment for ' + AW.formatMonth(p.month) + '?')) return;
+    var result = AW.deletePayment(state, id);
+    if (!result.ok) return;
+    state = result.state;
+    save();
+    resetPayForm = true;
+    render();
+    $('pay-status').textContent = 'Payment for ' + AW.formatMonth(p.month) + ' deleted.';
   }
 
   // ---------- setup form ----------
 
   function showErrors(errors) {
+    return showFieldErrors(FIELDS, errors);
+  }
+
+  function showFieldErrors(fields, errors) {
     var first = null;
-    FIELDS.forEach(function (f) {
+    fields.forEach(function (f) {
       var msg = errors[f];
       var input = $(f);
       var p = $(f + '-error');
@@ -96,6 +220,7 @@
     state = AW.saveSubscription(state, result.value, today());
     save();
     editing = false;
+    resetPayForm = true;
     $('setup-status').textContent = 'Subscription saved.';
     render();
   }
@@ -124,6 +249,8 @@
   $('setup-form').addEventListener('submit', onSubmit);
   $('edit-btn').addEventListener('click', startEdit);
   $('cancel-edit-btn').addEventListener('click', cancelEdit);
+  $('pay-form').addEventListener('submit', onPaySubmit);
+  $('payment-list').addEventListener('click', onPaymentListClick);
   // A tab left open past midnight shows the new day when it comes back.
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) render();

@@ -87,4 +87,46 @@ export async function scenario(page, check, size) {
   check((await page.text('#overdue-warning')).includes('not marked as paid'), 'A11 warning names the bill');
   check(await page.noSidewaysScroll(), 'no sideways scroll with the overdue warning');
   await page.screenshot(`${size}-5-overdue`);
+
+  // ---- R4: mark a month as paid ----
+  check(await page.visible('#pay-form'), 'R4 pay form shown');
+  const overdueText = await page.text('#overdue-warning');
+  const defaultLabel = await page.eval(`document.querySelector('#payMonth').selectedOptions[0].textContent`);
+  check(overdueText.includes(defaultLabel), `A12 default month is the overdue month (${defaultLabel})`);
+  check((await page.value('#payAmount')) === '120', 'A12 default amount is the monthly bill');
+  const optionCount = await page.eval(`document.querySelectorAll('#payMonth option').length`);
+  check(optionCount === 15, 'A12 15 months to choose from (12 back to 2 ahead)');
+
+  await page.fill('#payAmount', '0');
+  await page.click('#pay-btn');
+  check((await page.text('#payAmount-error')).includes('Amount'), 'A14 amount 0 is refused');
+  check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 0, 'A14 nothing saved');
+
+  await page.fill('#payAmount', '120');
+  await page.click('#pay-btn');
+  check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 1, 'A12 payment recorded');
+  check((await page.text('#payment-list li')).includes(defaultLabel), 'A12 the paid month is listed');
+  check(!(await page.visible('#overdue-warning')), 'A12 overdue warning gone after paying');
+  const stillOffered = await page.eval(
+    `[...document.querySelectorAll('#payMonth option')].some(o => o.textContent === ${JSON.stringify(defaultLabel)})`);
+  check(!stillOffered, 'A13 a paid month is no longer offered');
+  check(await page.noSidewaysScroll(), 'no sideways scroll with a payment listed');
+  await page.screenshot(`${size}-6-paid`);
+
+  await page.reload();
+  check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 1, 'A3 payment still there after reload');
+
+  globalThis.__acceptDialog = false;
+  await page.click('#payment-list .pay-delete');
+  globalThis.__acceptDialog = true;
+  check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 1, 'A15 cancel keeps the payment');
+
+  await page.click('#payment-list .pay-delete');
+  check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 0, 'A15 payment deleted');
+  check(await page.visible('#overdue-warning'), 'A15 the month is unpaid again');
+  check(await page.visible('#payments-empty'), 'A15 empty list message back');
+
+  // Pay it again so the next steps have a payment.
+  await page.click('#pay-btn');
+  check((await page.eval(`document.querySelectorAll('#payment-list li').length`)) === 1, 'A12 paid again after delete');
 }
