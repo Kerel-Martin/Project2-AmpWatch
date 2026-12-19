@@ -19,6 +19,14 @@
   }
 
   // Strict number parsing from a form string: "" and "abc" are NaN, never 0.
+  // The smallest magnitude numberInputValue can write back in plain digits,
+  // set by its maximumFractionDigits of 20. parseNumber refuses anything
+  // smaller, which guarantees the property the tests pin down: nothing the
+  // form accepts can come back as "0". It is not exact round-tripping - a
+  // value needing more than 20 decimals is still rounded when written back -
+  // but no real amps, price, amount or rate comes near 1e-20.
+  var NUMBER_INPUT_FLOOR = 1e-20;
+
   function parseNumber(raw) {
     var s = String(raw == null ? '' : raw).trim();
     if (s === '') return NaN;
@@ -30,7 +38,14 @@
     // will not fit in a number is "not a number" as far as the form is
     // concerned. One guard here covers amps, price, billing day, the payment
     // amount and the exchange rate.
-    return isFinite(n) ? n : NaN;
+    if (!isFinite(n)) return NaN;
+    // A4: the mirror of the guard above, at the other end. 1e-21 is written in
+    // plain digits, so the pattern accepts it, but numberInputValue can only
+    // write 20 decimal places, so the edit form would show "0" and refuse to
+    // save a subscription the app itself had stored. A number we cannot write
+    // back into the form is not a number the form can accept.
+    if (n !== 0 && Math.abs(n) < NUMBER_INPUT_FLOOR) return NaN;
+    return n;
   }
 
   // ---------- dates ({ y, m, d }, m is 0-11) ----------
@@ -224,8 +239,10 @@
   }
 
   // A29, A32: a usable rate is a finite number greater than 0.
+  // A29: the same floor parseNumber applies. A rate below it survives a
+  // hand-made backup, and the box would then show "0" and refuse to save.
   function isValidRate(x) {
-    return typeof x === 'number' && isFinite(x) && x > 0;
+    return typeof x === 'number' && isFinite(x) && x >= NUMBER_INPUT_FLOOR;
   }
 
   // Validate raw form values. Returns { ok, value, errors } where errors maps
@@ -291,9 +308,17 @@
 
   function isValidSubscription(s) {
     if (!isObject(s) || typeof s.provider !== 'string') return false;
+    // A3: numberInputValue, never String(). String(1e21) is "1e+21", which
+    // validateSubscription refuses, so a stored subscription the app itself
+    // had saved failed this check and parseState dropped it - taking every
+    // payment with it. The same defect as the edit form (A4), in the one
+    // place where it loses the user's history rather than annoying them.
     var check = validateSubscription({
-      provider: s.provider, amps: String(s.amps), pricePerAmp: String(s.pricePerAmp),
-      currency: s.currency, billingDay: String(s.billingDay),
+      provider: s.provider,
+      amps: numberInputValue(s.amps),
+      pricePerAmp: numberInputValue(s.pricePerAmp),
+      currency: s.currency,
+      billingDay: numberInputValue(s.billingDay),
     });
     return check.ok && typeof s.amps === 'number' && typeof s.pricePerAmp === 'number' &&
       typeof s.billingDay === 'number' && isValidDate(s.createdOn);
@@ -619,11 +644,20 @@
     return { overall: overall, rate: rate };
   }
 
-  // A29: 1e21 and up stringify as "1e+21", which validateRate then refuses,
-  // so pressing Save on an untouched box would error. Always plain digits.
+  // A4: every value the app writes into a field is plain digits, so editing a
+  // saved subscription still saves. Never String(n): String(1e21) is "1e+21",
+  // which parseNumber refuses (A2), so pressing Save on an untouched edit form
+  // failed on a value the app itself had just written.
+  function numberInputValue(n) {
+    if (typeof n !== 'number' || !isFinite(n)) return '';
+    return n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 });
+  }
+
+  // A29: the rate box, same rule, plus the validity guard so a corrupt stored
+  // rate comes back as an empty box rather than as text validateRate refuses.
   function rateInputValue(rate) {
     if (!isValidRate(rate)) return '';
-    return rate.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 });
+    return numberInputValue(rate);
   }
 
   function combinedLabel(rate) {
@@ -675,6 +709,7 @@
     todayFrom: todayFrom,
     roundMoney: roundMoney,
     formatMoney: formatMoney,
+    numberInputValue: numberInputValue,
     amountInputValue: amountInputValue,
     formatPrice: formatPrice,
     monthlyBill: monthlyBill,

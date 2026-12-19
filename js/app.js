@@ -314,10 +314,10 @@
   function startEdit() {
     var sub = state.subscription;
     $('provider').value = sub.provider;
-    $('amps').value = String(sub.amps);
-    $('pricePerAmp').value = String(sub.pricePerAmp);
+    $('amps').value = AW.numberInputValue(sub.amps);
+    $('pricePerAmp').value = AW.numberInputValue(sub.pricePerAmp);
     $('currency').value = sub.currency;
-    $('billingDay').value = String(sub.billingDay);
+    $('billingDay').value = AW.numberInputValue(sub.billingDay);
     showErrors({});
     editing = true;
     render();
