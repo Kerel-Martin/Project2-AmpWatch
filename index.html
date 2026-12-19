@@ -43,13 +43,15 @@
           <div class="field">
             <label for="amps">Amps</label>
             <input id="amps" name="amps" type="text" inputmode="decimal" autocomplete="off"
-                   placeholder="5" aria-describedby="amps-error">
+                   placeholder="5" aria-describedby="amps-hint amps-error">
+            <p id="amps-hint" class="hint">How many amps you subscribe for, not what you pay.</p>
             <p id="amps-error" class="error" hidden></p>
           </div>
           <div class="field">
             <label for="pricePerAmp">Price per amp</label>
             <input id="pricePerAmp" name="pricePerAmp" type="text" inputmode="decimal" autocomplete="off"
-                   placeholder="12" aria-describedby="pricePerAmp-error">
+                   placeholder="12" aria-describedby="pricePerAmp-hint pricePerAmp-error">
+            <p id="pricePerAmp-hint" class="hint">The price for one amp, not the whole bill.</p>
             <p id="pricePerAmp-error" class="error" hidden></p>
           </div>
         </div>

@@ -113,6 +113,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 
 .error { color: var(--danger); margin: 6px 0 0; font-size: 0.9rem; }
 
+/* R11 (A33): a hint sits under its field and stays visible when the field is
+   refused, so A34 holds: the error appears as well, never instead. */
+.hint { color: var(--muted); margin: 6px 0 0; font-size: 0.85rem; line-height: 1.35; }
+
 .row { display: block; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
