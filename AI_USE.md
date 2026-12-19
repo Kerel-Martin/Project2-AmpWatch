@@ -16,7 +16,7 @@ We keep adding to it as the project goes on.
 
 ## How Milestone 2 is built
 
-Every requirement in `SPEC.md` (R1–R6) goes through the same loop, set in
+Every requirement in `SPEC.md` (R1–R10) goes through the same loop, set in
 `CLAUDE.md`:
 
 1. **architect** subagent plans the steps and edge cases from `SPEC.md` (read-only).
@@ -40,11 +40,88 @@ as subagents given the exact contents of our agent files as their instructions,
 not as the named agents. The roles and tool limits were the same; the loading
 was not. Starting Claude Code inside the repo loads them properly.
 
+For the last session of 19 December (the user sessions, R11, R12 and the A4
+fix) Claude Code was started inside the repo, so `.claude/agents/` loaded and
+the architect, tester and reviewer ran as the named agents with the tool
+limits in their own files. Those runs are the ones logged from "Users" onward
+in the table below.
+
 ## Rules we follow
 
 - No real personal data in prompts, code, tests or commits.
 - We do not accept code we do not understand.
 - A failing test means a bug or a spec change, never "edit the test until it passes".
+
+## Prompts we used
+
+Copied from the terminal, exactly as they were typed, typos included. These are
+ours, not cleaned-up versions written afterwards.
+
+### Starting the project (5-7 December 2026)
+
+> `check this project and tell me how to run it or use it and what the project
+> do clone the project so we can edit on it if we need:
+> https://github.com/Kerel-Martin/Project2-AmpWatch`
+
+> `i ll give u what the instructor wwant, check if evrything exist in our
+> project: The repo must contain: README, SPEC.md, tests, CLAUDE.md, AI_USE.md
+> and .claude/agents/ with your 3 agents.`
+
+### Deciding what to add (19 December 2026)
+
+> `milestone2 is done? do u think that we can add a button for our project
+> that add other then the generator for exam a button that say other, when we
+> press it we can write for example netflix subscription and the price/month`
+
+Claude Code refused this one, and it was right to: `CLAUDE.md` rule 1 says one
+core feature, and tracking Netflix is listed as out of scope in `SPEC.md`. We
+asked what *would* fit instead:
+
+> `oo ok, what do u think we can add ?`
+
+That produced R7-R10. Then, one requirement at a time:
+
+> `continue with R7 and the rest`
+
+> `continue with R8 and the rest`
+
+> `continue with R9 and R10`
+
+### Fixing what review found
+
+> `fix the Infinity bug and the push config first`
+
+### Understanding our own app
+
+> `what does the restore from a file button do ad how it work?`
+
+> `in the readme we have 2 links, why Netlify link open without the new update
+> and can u tell me again what was the diffrence between this 2 links`
+
+> `can we use it as an app on the phone now? if yes how`
+
+> `before we continue, if i want to use claude again on this project i open
+> folder (kerel) then i open terminal on folder(project2...) and call claude
+> and when claude edit he can change and push without touching folder of
+> project1 right?`
+
+### Finishing the submission
+
+> `understand the project to continue what i have to do`
+
+### How we call the agents
+
+The three agents are called by name at the points `CLAUDE.md` sets, with the
+requirement as the argument, for example:
+
+> `architect: plan R8 from SPEC.md`
+
+> `tester: write tests for A23-A25 and run npm test`
+
+> `reviewer: review the diff and give APPROVE or CHANGES NEEDED`
+
+Their full instructions are in `.claude/agents/` and are not repeated in the
+prompt each time.
 
 ## Subagent log
 
@@ -96,3 +173,13 @@ One line per subagent run.
 | 2026-12-19 | R9, R10 | reviewer | Confirmed what we had got right, which is worth recording too: the CSP reasoning (a meta CSP is never inherited by a service worker, so `connect-src 'none'` could stay), `nextState` covering every path that rebuilds state, keeping `version: 1` so no existing user's data is wiped, `combinedTotals` arithmetic and rounding, `validateRate` refusing exponent notation and unicode digits, and the 512 icon being genuinely inside the maskable safe zone (checked by decoding the PNG, not by trusting the manifest). |
 | 2026-12-19 | A19 | reviewer | Recorded a consequence of R9 for the report: inside the service worker, "no outside requests" is enforced only by our own origin check in `sw.js`, not by any browser policy, because a worker has no CSP. The browser check still observes worker requests, so the test guards it. |
 | 2026-12-19 | A2 | Claude Code | Fixed the gap the reviewer logged during R7: a 400-digit price is all digits, so the number pattern accepted it, but `Number()` makes it `Infinity`, which is neither `NaN` nor `<= 0`, so it saved and the monthly bill then read "0.00 USD". The guard went into `parseNumber`, which covers amps, price, billing day, the payment amount and the exchange rate in one place. 6 tests added; 204/204 pass. |
+| 2026-12-19 | Users | team | Ran ten user sessions against the live app (`USER_TESTING.md`): five fixed tasks, five questions, no real names recorded. Counted every finding hit by more than one person. Six of ten worried about losing their data when they change phone, which is what R8 already does; the new findings were the setup fields not saying what to enter, and two users who would not press "Restore from a file" because they thought it would erase their data. |
+| 2026-12-19 | Users | Claude Code | Withdrew a finding instead of building it. The notes said users could not read large LBP figures for want of thousands separators; checking `formatMoney` showed it has always used `toLocaleString`, so the app renders `1,500,000 LBP`, and six tests already asserted it. R11 had been written into `SPEC.md` as "add separators"; it was rewritten before any code, and the withdrawal is recorded in `USER_TESTING.md` and `REPORT.md` rather than dropped quietly. |
+| 2026-12-19 | R11, R12 | architect | Planned both from `SPEC.md` (read-only), and refused the first brief: it reported that the separator requirement was already met and listed the six tests that proved it. In the same pass it found a bug nobody asked it to look for: a 22-digit price is accepted and stored as `1e21`, and `String(1e21)` is `"1e+21"`, which `parseNumber` refuses, so pressing Save on an untouched edit form failed with "Price per amp must be a number" (breaks A4). Replanned against the rewritten R11/R12 and warned that `js/logic.js` and `js/app.js` needed no change for them, that the hint must extend `aria-describedby` rather than replace the error id, and that `sw.js` must be bumped or offline users would see none of it. |
+| 2026-12-19 | R11, R12 | Claude Code | Built both: hints under Amps and Price per amp, each added to its input's `aria-describedby` alongside the existing error id, and a line in the data card saying what Download and Restore do before either is pressed, with the label changed to "Restore from a backup file". Markup and CSS only. Separately fixed the A4 bug with `numberInputValue`, used by the edit form and by the rate box, and bumped the cache to `ampwatch-v3`. |
+| 2026-12-19 | R11, R12 | tester | Added 19 tests for A33-A36 and the A2/A4 edit-form fix: 223/223 pass. Corrected one of its own failing assertions rather than the app (it had matched `state = result.state` against the delete-payment handler instead of the restore one, and said so). Found a real limit we had missed: the fix broke the other way below 1e-20, where `numberInputValue` writes "0" and the form then refuses to save what it had stored. |
+| 2026-12-19 | A4 | Claude Code | Fixed the tester's find rather than documenting it: `parseNumber` now refuses a non-zero value below `NUMBER_INPUT_FLOOR` (1e-20), the mirror of the Infinity guard added earlier the same day. 1e-20 round-trips, 1e-21 is refused at the form, ordinary prices are untouched. |
+| 2026-12-19 | A2, A4 | tester | Added 7 more tests for the floor: refused below it on all four fields that share `parseNumber` and with the field named, negative values too, the floor itself still accepted, zero still refused by the greater-than-zero rule rather than by the new guard, and the property the fix is really about - nothing the form accepts can come back as "0". 230/230 pass. |
+| 2026-12-19 | A3 | reviewer | **CHANGES NEEDED**, and the first finding was a data-loss bug we had called harmless. `isValidSubscription` still checked a stored subscription by way of `String(s.pricePerAmp)`, the same defect `numberInputValue` had just fixed for the edit form. A 22-digit price therefore saved, and the next page load dropped the subscription **and every payment**, and refused the user's own backup file. Reproduced against the committed code before fixing. Also found that the floor comment claimed exact round-tripping it does not deliver, that `isValidRate` lacked the floor, and seven places where the report, the spec and the session notes disagreed on numbers. All fixed; 238/238 pass. |
+| 2026-12-19 | A3 | tester | Added 8 tests for the data-loss fix, and proved they catch it: copied the repo to a scratch folder, put `String()` back, and ran the suite there - 3 failed, exactly the three A3 tests, with the subscription null and the payment gone. Also answered a question we had left open: a billing day can never reach exponent form, because the form caps it at 1-31, so that field was never affected. 238/238 pass. |
+| 2026-12-19 | Traceability | Claude Code | Caught while cross-checking the architect's plan against our own diff: a comment on `numberInputValue` cited A34, which in the rewritten spec is about hints and errors. The fix traces to A4 and A2. The same wrong mapping had been given to the tester and was corrected before it wrote the tests. |

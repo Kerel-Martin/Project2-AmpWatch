@@ -59,7 +59,7 @@ If `npm start` says `python: command not found`, your system only has
 ## Tests
 
 ```bash
-npm test               # 198 unit tests, one or more per acceptance criterion in SPEC.md
+npm test               # 238 unit tests, one or more per acceptance criterion in SPEC.md
 npm run test:browser   # end-to-end check in headless Chrome (run npm start first)
 ```
 
@@ -73,7 +73,9 @@ screenshots.
 
 | Path | What it is |
 |---|---|
-| `SPEC.md` | Requirements R1–R10 and acceptance criteria A1–A32 |
+| `SPEC.md` | Requirements R1–R12 and acceptance criteria A1–A36 |
+| `USER_TESTING.md` | The user sessions, what they found, and what we changed |
+| `REPORT.md` | The project report |
 | `CLAUDE.md` | Rules and workflow for Claude Code in this repo |
 | `AI_USE.md` | How we used AI to build this |
 | `.claude/agents/` | Our 3 Claude Code agents: architect, tester, reviewer |
