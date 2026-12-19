@@ -161,11 +161,16 @@
       <p class="muted">Saved only in this browser. Nothing is sent over the internet.</p>
       <!-- R8 (A23-A25): the file is made and read here in the browser. There is
            no upload: no fetch, no form post, so A19 still holds. -->
+      <p id="data-help" class="hint">Download saves a copy of your data to this
+        device. Restoring replaces the subscription and payments in this browser
+        with the ones in a copy you saved before: you are asked to confirm first,
+        and nothing changes until you do.</p>
       <p id="restore-error" class="error" role="alert" hidden></p>
       <div class="actions data-actions">
-        <button type="button" id="download-btn" class="btn" hidden>Download my data</button>
-        <input id="restore-file" type="file" accept="application/json,.json" class="visually-hidden">
-        <label class="btn" for="restore-file">Restore from a file</label>
+        <button type="button" id="download-btn" class="btn" aria-describedby="data-help" hidden>Download my data</button>
+        <input id="restore-file" type="file" accept="application/json,.json" class="visually-hidden"
+               aria-describedby="data-help">
+        <label class="btn" for="restore-file">Restore from a backup file</label>
         <button type="button" id="delete-all-btn" class="btn btn-danger" hidden>Delete all data</button>
       </div>
     </section>
