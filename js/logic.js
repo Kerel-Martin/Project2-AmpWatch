@@ -23,7 +23,14 @@
     var s = String(raw == null ? '' : raw).trim();
     if (s === '') return NaN;
     if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
-    return Number(s);
+    var n = Number(s);
+    // A2: 400 digits is all digits, so the pattern above is happy, but Number
+    // gives Infinity. isNaN(Infinity) is false and Infinity <= 0 is false, so
+    // it used to validate and the bill then showed "0.00 USD". Anything that
+    // will not fit in a number is "not a number" as far as the form is
+    // concerned. One guard here covers amps, price, billing day, the payment
+    // amount and the exchange rate.
+    return isFinite(n) ? n : NaN;
   }
 
   // ---------- dates ({ y, m, d }, m is 0-11) ----------

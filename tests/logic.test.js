@@ -1740,6 +1740,38 @@ describe('R7 Yearly cost', () => {
     assert.equal(AW.yearlyCost(sub), null);
   });
 
+  test('test_A2_a_number_too_large_to_hold_is_refused', () => {
+    // Given a price of 400 digits: all digits, so it looks like a number,
+    // but Number() turns it into Infinity
+    const huge = '9'.repeat(400);
+    // When the form is submitted
+    // Then it is refused and the error names the field. It used to validate,
+    // and the monthly bill then showed "0.00 USD" for an enormous price.
+    assertRejected(validForm({ pricePerAmp: huge }), 'pricePerAmp', /Price per amp/);
+    assertRejected(validForm({ amps: huge }), 'amps', /Amps/);
+    assertRejected(validForm({ billingDay: huge }), 'billingDay', /Billing day/);
+    // And an ordinary large-but-real price is still fine
+    const ok = AW.validateSubscription(validForm({ pricePerAmp: '900000' }));
+    assert.equal(ok.ok, true);
+    assert.equal(ok.value.pricePerAmp, 900000);
+  });
+
+  test('test_A5_a_saved_subscription_can_never_hold_infinity', () => {
+    // Given the guard is in parseNumber, every field that goes through it is
+    // covered / When each is checked / Then none can become Infinity
+    for (const field of ['amps', 'pricePerAmp', 'billingDay']) {
+      const r = AW.validateSubscription(validForm({ [field]: '9'.repeat(400) }));
+      assert.equal(r.ok, false, `${field} should be refused`);
+      assert.equal(r.value, null);
+    }
+    // And the exchange rate, which shares parseNumber (R10)
+    assert.equal(AW.validateRate('9'.repeat(400)).ok, false);
+    // And the payment amount (R4)
+    const state = savedState([]);
+    const pay = AW.validatePayment({ month: '2026-11', amount: '9'.repeat(400) }, state.subscription, [], TODAY);
+    assert.equal(pay.ok, false);
+  });
+
   test('test_A20_null_year_must_not_be_formatted_as_zero', () => {
     // Given a price so large that the bill is finite but the year overflows
     const sub = {
