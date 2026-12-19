@@ -2386,3 +2386,567 @@ describe('R10 One combined total at a rate the user types', () => {
     assert.equal(back.subscription, null);
   });
 });
+
+// ---------- R11 Fields that explain themselves, R12 Say what the data
+// buttons do. The criteria are about the page itself, so these read
+// index.html the same way the A19 tests read the app's files. ----------
+
+function pageHtml() {
+  return readAppFile('index.html');
+}
+
+// The opening tag of the element with this id: its name, its attributes and
+// where it starts in the file.
+function openingTag(html, id) {
+  const m = html.match(new RegExp('<([a-zA-Z0-9]+)\\b([^>]*\\sid="' + id + '"[^>]*)>'));
+  assert.ok(m, 'index.html should have an element with id="' + id + '"');
+  return { name: m[1], attrs: m[2], start: m.index };
+}
+
+function attrOf(tag, name) {
+  const m = tag.attrs.match(new RegExp('\\s' + name + '="([^"]*)"'));
+  return m ? m[1] : null;
+}
+
+// The words of an aria-describedby, as a list of ids.
+function describedBy(html, id) {
+  const value = attrOf(openingTag(html, id), 'aria-describedby');
+  return value == null ? [] : value.trim().split(/\s+/);
+}
+
+function isHidden(html, id) {
+  return /\shidden(\s|=|$)/.test(openingTag(html, id).attrs);
+}
+
+// The text between <tag id="..."> and its closing tag, whitespace collapsed.
+function textOf(html, id) {
+  const tag = openingTag(html, id);
+  const m = html.slice(tag.start).match(
+    new RegExp('^<' + tag.name + '\\b[^>]*>([\\s\\S]*?)</' + tag.name + '>'));
+  assert.ok(m, 'index.html: #' + id + ' should have a closing tag');
+  return m[1].replace(/\s+/g, ' ').trim();
+}
+
+describe('R11 Fields that explain themselves', () => {
+  test('test_A33_amps_and_price_each_show_a_hint', () => {
+    // Given the page as it is served
+    const html = pageHtml();
+    for (const id of ['amps-hint', 'pricePerAmp-hint']) {
+      // When the hint is looked up / Then it is there, has words in it, and
+      // is not hidden, so it is read before anything is typed
+      const text = textOf(html, id);
+      assert.ok(text.length > 0, '#' + id + ' should not be empty');
+      assert.match(text, /[a-z]{3}/i, '#' + id + ' should be a sentence, not markup');
+      assert.equal(isHidden(html, id), false, '#' + id + ' must not start hidden');
+    }
+  });
+
+  test('test_A33_each_hint_is_tied_to_its_input', () => {
+    // Given the page / When each input's aria-describedby is read
+    const html = pageHtml();
+    // Then it names that field's own hint, so a screen reader announces it
+    assert.ok(describedBy(html, 'amps').includes('amps-hint'),
+      'the amps input should be described by amps-hint');
+    assert.ok(describedBy(html, 'pricePerAmp').includes('pricePerAmp-hint'),
+      'the price input should be described by pricePerAmp-hint');
+  });
+
+  test('test_A33_the_hint_is_static_text_the_script_never_switches_off', () => {
+    // Given the page script / When it is scanned for the hint ids
+    const scripts = appJsFiles().map(readAppFile).join('\n');
+    // Then nothing in it touches them, so the hint cannot be hidden at runtime
+    assert.doesNotMatch(scripts, /amps-hint|pricePerAmp-hint/,
+      'the script should never touch a hint element (A33 asks for it to stay visible)');
+  });
+
+  test('test_A34_the_hint_and_the_error_are_both_announced', () => {
+    // Given the page / When each input's aria-describedby is read
+    const html = pageHtml();
+    for (const field of ['amps', 'pricePerAmp']) {
+      const ids = describedBy(html, field);
+      // Then it names the hint AND the error: the hint does not take the
+      // error's place in what is announced
+      assert.ok(ids.includes(field + '-hint'), field + ' should name its hint');
+      assert.ok(ids.includes(field + '-error'), field + ' should still name its error');
+      // And the error starts hidden while the hint does not
+      assert.equal(isHidden(html, field + '-error'), true);
+      assert.equal(isHidden(html, field + '-hint'), false);
+    }
+  });
+
+  test('test_A34_a_refused_field_still_gets_an_error_naming_the_field', () => {
+    // Given forms refused under A2, including the listed edge cases
+    const cases = [
+      ['amps', '0', /amps/i], ['amps', '-5', /amps/i], ['amps', '', /amps/i],
+      ['amps', 'abc', /amps/i],
+      ['pricePerAmp', '-1', /price per amp/i], ['pricePerAmp', '0', /price per amp/i],
+      ['pricePerAmp', '', /price per amp/i], ['pricePerAmp', 'abc', /price per amp/i],
+    ];
+    for (const [field, value, names] of cases) {
+      // When the form is validated
+      const r = AW.validateSubscription(validForm({ [field]: value }));
+      // Then the error is still produced and still names the field: the hint
+      // sits beside it, it does not stand in for it
+      assert.equal(r.ok, false, field + '=' + JSON.stringify(value) + ' should be refused');
+      assert.match(r.errors[field], names);
+    }
+  });
+
+  test('test_A34_the_empty_form_errors_on_every_field_hints_or_not', () => {
+    // Given an entirely empty form (edge case)
+    const r = AW.validateSubscription({ provider: '', amps: '', pricePerAmp: '', currency: '', billingDay: '' });
+    // Then every field is named, so the hints added nothing and took nothing
+    assert.equal(r.ok, false);
+    for (const field of ['provider', 'amps', 'pricePerAmp', 'currency', 'billingDay']) {
+      assert.ok(r.errors[field], 'the empty form should still error on ' + field);
+    }
+  });
+
+  test('test_A34_the_script_writes_errors_into_the_error_element', () => {
+    // Given the script / When the field error elements are looked at
+    const app = readAppFile('js/app.js');
+    // Then messages go into "<field>-error", never into a hint, so showing an
+    // error can never overwrite the hint
+    assert.match(app, /'-error'/, "app.js should address the error element as '<field>-error'");
+  });
+});
+
+describe('R12 Say what Download and Restore do before they are pressed', () => {
+  test('test_A35_the_data_section_says_what_both_buttons_do', () => {
+    // Given the page / When the data help text is read
+    const text = textOf(pageHtml(), 'data-help');
+    // Then it names Download and says a copy goes onto the device
+    assert.match(text, /download/i);
+    assert.match(text, /copy/i);
+    assert.match(text, /device/i);
+    // And it names Restore and says it replaces what is in this browser
+    assert.match(text, /restor/i);
+    assert.match(text, /replac/i);
+    assert.match(text, /browser/i);
+    // And it says the confirmation comes first, so the button is safe to press
+    assert.match(text, /confirm/i);
+  });
+
+  test('test_A35_the_explanation_comes_before_any_button', () => {
+    // Given the page
+    const html = pageHtml();
+    const help = openingTag(html, 'data-help').start;
+    // When the help text and the controls are placed in the markup
+    for (const id of ['download-btn', 'restore-file', 'delete-all-btn']) {
+      // Then the explanation is above them: it is read before one is pressed
+      assert.ok(help < openingTag(html, id).start,
+        '#data-help should come before #' + id);
+    }
+    // And it is not hidden
+    assert.equal(isHidden(html, 'data-help'), false);
+  });
+
+  test('test_A35_both_data_controls_point_at_the_explanation', () => {
+    // Given the page / When the two controls are read
+    const html = pageHtml();
+    // Then each points at the explanation for screen readers
+    assert.ok(describedBy(html, 'restore-file').includes('data-help'),
+      'the restore file input should be described by data-help');
+    assert.ok(describedBy(html, 'download-btn').includes('data-help'),
+      'the download button should be described by data-help');
+    // And the restore control's visible label says it takes a backup file
+    const label = html.match(/<label[^>]*\sfor="restore-file"[^>]*>([\s\S]*?)<\/label>/);
+    assert.ok(label, 'index.html should have a label for restore-file');
+    assert.match(label[1].replace(/\s+/g, ' ').trim(), /^Restore from a backup file$/);
+  });
+
+  test('test_A35_the_explanation_is_there_before_any_data_exists', () => {
+    // Given a new phone with nothing saved (edge case): the buttons that need
+    // data start hidden and the script shows them later
+    const html = pageHtml();
+    assert.equal(isHidden(html, 'download-btn'), true);
+    assert.equal(isHidden(html, 'delete-all-btn'), true);
+    // When the page is first opened / Then the explanation is already there,
+    // because nothing in the script hides or writes it
+    assert.equal(isHidden(html, 'data-help'), false);
+    const scripts = appJsFiles().map(readAppFile).join('\n');
+    assert.doesNotMatch(scripts, /data-help/,
+      'the script should never touch #data-help (it must be there from the first paint)');
+  });
+
+  test('test_A36_the_confirmation_wording_is_unchanged', () => {
+    // Given data in the browser and a file holding a subscription and a payment
+    const current = savedState([testPayment()]);
+    const incoming = AW.parseBackup(AW.serializeState(savedState([testPayment()]))).state;
+    // When the user is asked to confirm / Then the A24 wording is word for word
+    // what it was before R12 was added
+    assert.equal(
+      AW.restoreMessage(current, incoming),
+      'Replace your subscription and 1 payment with the subscription and 1 payment ' +
+      'from this file? This cannot be undone.');
+    // And the other branch, an empty browser, is unchanged too
+    assert.equal(
+      AW.restoreMessage(AW.createEmptyState(), incoming),
+      'Restore the subscription and 1 payment from this file?');
+  });
+
+  test('test_A36_cancelling_leaves_the_data_exactly_as_it_was', () => {
+    // Given data in the browser and a backup of something else
+    const current = savedState([testPayment()]);
+    const before = JSON.parse(JSON.stringify(current));
+    const incoming = AW.parseBackup(AW.serializeState(savedState([], { amps: '9' }))).state;
+    // When the file is read and the question is built, but nothing is confirmed
+    AW.restoreMessage(current, incoming);
+    // Then the saved state has not moved at all
+    assert.deepEqual(current, before);
+    assert.equal(current.subscription.amps, 5);
+    assert.equal(current.payments.length, 1);
+    // And the script only swaps the state after the confirmation says yes
+    const app = readAppFile('js/app.js');
+    const handler = app.slice(app.indexOf('function onRestoreFile'));
+    const confirmAt = handler.search(/if \(!window\.confirm\(AW\.restoreMessage\([^)]*\)\)\) return;/);
+    const applyAt = handler.indexOf('state = result.state');
+    assert.ok(confirmAt > -1, 'app.js should still guard the restore with a confirm');
+    assert.ok(applyAt > confirmAt, 'the restore must happen after the confirmation, not before');
+  });
+});
+
+// ---------- A2 and A4: the value the app writes back into a number field.
+// The edit form used to fill itself with String(1e21), which is "1e+21", and
+// parseNumber refuses that, so pressing Save on an untouched edit form was
+// refused with "Price per amp must be a number." on a value the app itself
+// had just written. numberInputValue is the fix. ----------
+
+describe('A2/A4 the edit form round trip', () => {
+  test('test_A2_the_form_refuses_a_number_written_with_an_exponent', () => {
+    // Given a value in exponent form, typed or pasted into a number field
+    for (const field of ['amps', 'pricePerAmp', 'billingDay']) {
+      // When the form is validated
+      const r = AW.validateSubscription(validForm({ [field]: '1e+21' }));
+      // Then it is refused: this is the rule the edit form used to trip over
+      assert.equal(r.ok, false, field + '="1e+21" should be refused');
+      assert.ok(r.errors[field], 'the error should name ' + field);
+    }
+  });
+
+  test('test_A4_edit_round_trips_a_price_too_big_for_plain_toString', () => {
+    // Given a price of 22 digits, which is all digits, so A2 accepts it
+    const typed = '1000000000000000000000';
+    const first = AW.validateSubscription(validForm({ pricePerAmp: typed }));
+    assert.equal(first.ok, true, 'a 22-digit price is a finite number, so A2 accepts it');
+    assert.equal(first.value.pricePerAmp, 1e21);
+    // When Edit fills the form back in from the stored number
+    const back = AW.numberInputValue(first.value.pricePerAmp);
+    // Then the field holds plain digits, not "1e+21"
+    assert.equal(back, typed);
+    // And pressing Save on the untouched form is accepted again, with the
+    // same number
+    const second = AW.validateSubscription(validForm({ pricePerAmp: back }));
+    assert.equal(second.ok, true, second.errors.pricePerAmp);
+    assert.equal(second.value.pricePerAmp, first.value.pricePerAmp);
+  });
+
+  test('test_A4_number_input_value_never_writes_scientific_notation', () => {
+    // Given numbers the app can hold, large and small
+    const cases = [1e21, 1e20, 1.5e22, 1e-7, 0.5, 12, 5, 31, 123456789012345680000];
+    for (const n of cases) {
+      // When one is written into a field
+      const s = AW.numberInputValue(n);
+      // Then it is plain digits: no exponent, no thousands separator
+      assert.doesNotMatch(s, /e/i, n + ' should not be written with an exponent');
+      assert.doesNotMatch(s, /,/, n + ' should not be written with grouping');
+      assert.match(s, /^\d+\.?\d*$/, n + ' should be plain digits');
+      // And reading it back gives the same number
+      assert.equal(Number(s), n);
+    }
+  });
+
+  test('test_A4_number_input_value_is_empty_for_anything_not_a_number', () => {
+    // Given values that are not finite numbers (edge cases)
+    for (const bad of [NaN, Infinity, -Infinity, null, undefined, '12', {}, []]) {
+      // When one is written into a field / Then the field is simply left blank
+      assert.equal(AW.numberInputValue(bad), '', JSON.stringify(String(bad)) + ' should give ""');
+    }
+  });
+
+  test('test_A4_every_number_on_the_edit_form_round_trips', () => {
+    // Given a saved subscription with awkward but legal numbers
+    const forms = [
+      { amps: '5', pricePerAmp: '12', billingDay: '15' },
+      { amps: '0.5', pricePerAmp: '0.25', billingDay: '31' },
+      { amps: '1000000000000000000000', pricePerAmp: '1000000000000000000000', billingDay: '29' },
+      { amps: '0.0000001', pricePerAmp: '0.0000001', billingDay: '1' },
+    ];
+    for (const form of forms) {
+      const saved = savedState([], form).subscription;
+      // When Edit refills the three number fields
+      const refilled = validForm({
+        amps: AW.numberInputValue(saved.amps),
+        pricePerAmp: AW.numberInputValue(saved.pricePerAmp),
+        billingDay: AW.numberInputValue(saved.billingDay),
+      });
+      // Then Save on the untouched form is accepted and nothing has changed
+      const again = AW.validateSubscription(refilled);
+      assert.equal(again.ok, true, JSON.stringify(form) + ' -> ' + JSON.stringify(again.errors));
+      assert.equal(again.value.amps, saved.amps);
+      assert.equal(again.value.pricePerAmp, saved.pricePerAmp);
+      assert.equal(again.value.billingDay, saved.billingDay);
+    }
+  });
+
+  test('test_A29_rate_input_value_still_uses_the_same_rule', () => {
+    // Given a rate big enough to stringify as "1e+21"
+    assert.equal(AW.rateInputValue(1e21), '1000000000000000000000');
+    // And a saved rate comes back as plain digits with no grouping
+    assert.equal(AW.rateInputValue(89000), '89000');
+    // When there is no usable rate / Then the box is left empty (A31)
+    for (const bad of [null, 0, -5, NaN, 'abc']) {
+      assert.equal(AW.rateInputValue(bad), '');
+    }
+  });
+});
+
+// ---------- A2/A4: the smallest number a field can hold. numberInputValue
+// writes at most 20 decimal places, so a stored 1e-21 came back as "0" and
+// an untouched edit form would not save. parseNumber now refuses anything
+// below 1e-20, so the parser and the writer can never disagree. parseNumber
+// is shared, so the floor applies to every number field at once. ----------
+
+const FLOOR_TEXT = '0.00000000000000000001';       // 1e-20, the smallest allowed
+const BELOW_FLOOR_TEXT = '0.000000000000000000001'; // 1e-21, one step too small
+
+describe('A2/A4 the smallest number the form can hold', () => {
+  test('test_A2_a_value_below_the_floor_is_refused_and_names_the_field', () => {
+    // Given a value too small for the app to write back into a field
+    // When the subscription form is validated
+    for (const [field, names] of [['amps', /^Amps must be a number\.$/],
+      ['pricePerAmp', /^Price per amp must be a number\.$/]]) {
+      const r = AW.validateSubscription(validForm({ [field]: BELOW_FLOOR_TEXT }));
+      // Then it is refused like any other A2 error, naming the field
+      assert.equal(r.ok, false, field + ' below the floor should be refused');
+      assert.match(r.errors[field], names);
+    }
+    // And the exchange rate, which shares parseNumber, refuses it too
+    const rate = AW.validateRate(BELOW_FLOOR_TEXT);
+    assert.equal(rate.ok, false);
+    assert.match(rate.error, /exchange rate/i);
+    // And so does the payment amount
+    const sub = savedState([]).subscription;
+    const pay = AW.validatePayment({ month: '2026-11', amount: BELOW_FLOOR_TEXT }, sub, [], TODAY);
+    assert.equal(pay.ok, false);
+    assert.match(pay.errors.amount, /^Amount must be a number\.$/);
+  });
+
+  test('test_A2_a_negative_value_below_the_floor_is_refused_too', () => {
+    // Given the same magnitude with a minus sign (edge case)
+    const r = AW.validateSubscription(validForm({ amps: '-' + BELOW_FLOOR_TEXT }));
+    // Then the floor is about size, not sign, so it is refused the same way
+    assert.equal(r.ok, false);
+    assert.match(r.errors.amps, /^Amps must be a number\.$/);
+  });
+
+  test('test_A2_the_floor_itself_is_still_accepted', () => {
+    // Given exactly 1e-20, the smallest value the app can write back
+    const r = AW.validateSubscription(validForm({ amps: FLOOR_TEXT, pricePerAmp: FLOOR_TEXT }));
+    // Then the form takes it: the guard refuses only what is smaller
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+    assert.equal(r.value.amps, 1e-20);
+    assert.equal(r.value.pricePerAmp, 1e-20);
+    // And the exchange rate takes it as well
+    const rate = AW.validateRate(FLOOR_TEXT);
+    assert.equal(rate.ok, true, rate.error);
+    assert.equal(rate.value, 1e-20);
+  });
+
+  test('test_A2_a_payment_at_the_floor_is_refused_by_rounding_not_by_the_guard', () => {
+    // Given a payment amount of 1e-20, which the parser now allows
+    const sub = savedState([]).subscription;
+    const pay = AW.validatePayment({ month: '2026-11', amount: FLOOR_TEXT }, sub, [], TODAY);
+    // Then it is still refused, but by the money rounding rule (0.00 USD is
+    // not greater than 0), not by the new floor: the message says so
+    assert.equal(pay.ok, false);
+    assert.match(pay.errors.amount, /^Amount must be greater than 0\.$/);
+  });
+
+  test('test_A2_zero_is_still_refused_by_the_greater_than_zero_rule', () => {
+    // Given a plain 0 in each field (the listed edge case)
+    const r = AW.validateSubscription(validForm({ amps: '0', pricePerAmp: '0' }));
+    // Then the message is the old "greater than 0" one, not "must be a
+    // number": the new guard lets 0 through to the rule that owns it
+    assert.equal(r.ok, false);
+    assert.match(r.errors.amps, /^Amps must be greater than 0\.$/);
+    assert.match(r.errors.pricePerAmp, /^Price per amp must be greater than 0\.$/);
+    assert.match(AW.validateRate('0').error, /greater than 0/);
+    const sub = savedState([]).subscription;
+    const pay = AW.validatePayment({ month: '2026-11', amount: '0' }, sub, [], TODAY);
+    assert.match(pay.errors.amount, /^Amount must be greater than 0\.$/);
+  });
+
+  test('test_A4_the_smallest_allowed_number_round_trips_through_the_form', () => {
+    // Given a subscription saved at the floor
+    const saved = savedState([], { amps: FLOOR_TEXT, pricePerAmp: FLOOR_TEXT }).subscription;
+    assert.equal(saved.amps, 1e-20);
+    // When Edit writes the stored numbers back into the fields
+    const amps = AW.numberInputValue(saved.amps);
+    const price = AW.numberInputValue(saved.pricePerAmp);
+    // Then they are plain digits, not "0" and not "1e-20"
+    assert.equal(amps, FLOOR_TEXT);
+    assert.equal(price, FLOOR_TEXT);
+    // And pressing Save on the untouched form keeps the same numbers
+    const again = AW.validateSubscription(validForm({ amps: amps, pricePerAmp: price }));
+    assert.equal(again.ok, true, JSON.stringify(again.errors));
+    assert.equal(again.value.amps, saved.amps);
+    assert.equal(again.value.pricePerAmp, saved.pricePerAmp);
+    // And the rate box does the same at the boundary
+    assert.equal(AW.rateInputValue(1e-20), FLOOR_TEXT);
+    assert.equal(AW.validateRate(AW.rateInputValue(1e-20)).value, 1e-20);
+  });
+
+  test('test_A4_nothing_the_form_accepts_can_come_back_as_zero', () => {
+    // Given small values on both sides of the floor
+    for (const text of [FLOOR_TEXT, '0.0000000000000000001', '0.000001', '0.01', '5']) {
+      const r = AW.validateSubscription(validForm({ pricePerAmp: text }));
+      if (!r.ok) continue; // refused at the form, so it is never stored
+      // When an accepted value is written back
+      const back = AW.numberInputValue(r.value.pricePerAmp);
+      // Then it is never "0", and it validates to the same number again
+      assert.notEqual(Number(back), 0, text + ' should not come back as zero');
+      assert.equal(AW.validateSubscription(validForm({ pricePerAmp: back })).value.pricePerAmp,
+        r.value.pricePerAmp, text + ' should survive the round trip');
+    }
+  });
+});
+
+// ---------- A3/A29: what is already in storage survives a reload. The check
+// a stored record has to pass is validateSubscription, so the values handed
+// to it must be written the way numberInputValue writes them. Rebuilding them
+// with String() made a saved 1e21 price read back as "1e+21", which the
+// validator refuses, so parseState dropped the subscription AND every payment
+// with it, and parseBackup refused the user's own file. ----------
+
+describe('A3 a saved subscription survives the next page load', () => {
+  // A stored subscription record, as it sits in localStorage (numbers, not
+  // form strings), plus one payment so data loss is visible.
+  function storedSubscription(overrides) {
+    return Object.assign({
+      provider: 'Test generator',
+      amps: 5,
+      pricePerAmp: 12,
+      currency: 'USD',
+      billingDay: 15,
+      createdOn: { y: 2026, m: 11, d: 7 },
+    }, overrides || {});
+  }
+
+  function storedRecord(subOverrides, extra) {
+    return JSON.stringify(Object.assign({
+      version: 1,
+      subscription: storedSubscription(subOverrides),
+      payments: [testPayment()],
+    }, extra || {}));
+  }
+
+  test('test_A3_a_huge_price_survives_a_reload_with_its_payments', () => {
+    // Given a stored price of 1e21, which A2 accepted when it was typed
+    const raw = storedRecord({ pricePerAmp: 1e21 });
+    // When the page is loaded again
+    const state = AW.parseState(raw);
+    // Then the subscription is still there, and so is the payment history.
+    // With String(s.pricePerAmp) this read "1e+21", the check failed, and both
+    // of these were gone.
+    assert.notEqual(state.subscription, null, 'the subscription must survive a reload');
+    assert.equal(state.subscription.pricePerAmp, 1e21);
+    assert.equal(state.payments.length, 1, 'the payments must survive with it');
+    assert.equal(state.payments[0].amount, 60);
+  });
+
+  test('test_A3_huge_amps_survive_a_reload_too', () => {
+    // Given stored amps in the same range, alone and together with the price
+    for (const over of [{ amps: 1e21 }, { amps: 1e21, pricePerAmp: 1e21 }, { amps: 1.5e22 }]) {
+      // When the page is loaded again
+      const state = AW.parseState(storedRecord(over));
+      // Then nothing is dropped
+      assert.notEqual(state.subscription, null, JSON.stringify(over) + ' was dropped');
+      assert.equal(state.payments.length, 1, JSON.stringify(over) + ' lost its payments');
+      assert.equal(state.subscription.amps, over.amps);
+    }
+  });
+
+  test('test_A3_the_backup_of_a_huge_price_is_accepted_not_refused', () => {
+    // Given the same data backed up to a file
+    const state = AW.parseState(storedRecord({ pricePerAmp: 1e21 }));
+    const file = AW.serializeBackup(state);
+    // When the user restores it on a new phone
+    const r = AW.parseBackup(file);
+    // Then the file is accepted, not called invalid, and nothing is missing
+    assert.equal(r.ok, true, r.error);
+    assert.notEqual(r.state.subscription, null);
+    assert.equal(r.state.subscription.pricePerAmp, 1e21);
+    assert.equal(r.state.payments.length, 1);
+    // And the plain storage round trip keeps the same record
+    assert.deepEqual(AW.parseState(AW.serializeState(state)), state);
+  });
+
+  test('test_A3_every_legal_billing_day_is_written_back_plainly', () => {
+    // Given every billing day the form allows, 1 to 31 (29-31 included)
+    for (let day = 1; day <= 31; day += 1) {
+      // When it is written back into the check / Then it is plain digits, so
+      // a billing day can never reach the exponent form at all
+      assert.equal(AW.numberInputValue(day), String(day));
+      const state = AW.parseState(storedRecord({ billingDay: day }));
+      assert.notEqual(state.subscription, null, 'billing day ' + day + ' was dropped');
+      assert.equal(state.subscription.billingDay, day);
+    }
+  });
+
+  test('test_A3_a_genuinely_invalid_stored_subscription_is_still_dropped', () => {
+    // Given stored records that are really corrupt (the edge case A3 names)
+    const broken = [
+      { amps: 0 }, { amps: -5 }, { amps: '5' }, { amps: NaN },
+      { pricePerAmp: -1 }, { pricePerAmp: '12' },
+      { billingDay: 0 }, { billingDay: 32 }, { billingDay: 15.5 }, { billingDay: 1e21 },
+      { currency: 'EUR' }, { provider: '' }, { provider: 42 },
+      { createdOn: null }, { createdOn: '2026-12-07' },
+    ];
+    for (const over of broken) {
+      // When the page is loaded
+      const state = AW.parseState(storedRecord(over));
+      // Then the app starts empty instead of trusting it: the new path rescues
+      // only values the form itself would accept
+      assert.equal(state.subscription, null, JSON.stringify(over) + ' should be dropped');
+      assert.equal(state.payments.length, 0, JSON.stringify(over) + ' should drop its payments too');
+    }
+    // And a backup file in the same shape is refused, with a reason
+    const bad = AW.parseBackup(storedRecord({ amps: 0 }));
+    assert.equal(bad.ok, false);
+    assert.match(bad.error, /subscription in this file is not valid/i);
+  });
+
+  test('test_A29_a_rate_below_the_floor_is_not_usable', () => {
+    // Given a rate too small to write back into the rate box
+    const state = savedState([testPayment()]);
+    // When it is set / Then it does not stick, so the box can never show "0"
+    assert.equal(AW.setRate(state, 1e-21).rate, null);
+    assert.equal(AW.rateInputValue(1e-21), '');
+    assert.equal(AW.combinedTotals(state.payments, 2026, 1e-21), null);
+    // And the floor itself is still a usable rate
+    assert.equal(AW.setRate(state, 1e-20).rate, 1e-20);
+    assert.equal(AW.rateInputValue(1e-20), '0.00000000000000000001');
+    assert.notEqual(AW.combinedTotals(state.payments, 2026, 1e-20), null);
+  });
+
+  test('test_A29_a_stored_sub_floor_rate_degrades_on_its_own', () => {
+    // Given a hand-made record whose rate is below the floor
+    const state = AW.parseState(storedRecord({}, { rate: 1e-21 }));
+    // Then the rate is simply not set, and it does not take the data with it
+    assert.equal(state.rate, null);
+    assert.notEqual(state.subscription, null, 'a bad rate must never wipe the subscription');
+    assert.equal(state.payments.length, 1);
+    // And the floor itself is kept as given
+    assert.equal(AW.parseState(storedRecord({}, { rate: 1e-20 })).rate, 1e-20);
+  });
+
+  test('test_A29_a_backup_with_a_sub_floor_rate_is_refused_by_name', () => {
+    // Given a backup file carrying a rate below the floor
+    const r = AW.parseBackup(storedRecord({}, { rate: 1e-21 }));
+    // Then the file is refused outright, naming the rate, rather than
+    // restoring a rate the box could not then save
+    assert.equal(r.ok, false);
+    assert.match(r.error, /exchange rate/i);
+  });
+});

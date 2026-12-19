@@ -140,6 +140,35 @@ today's rate instead.
 - **A32** The rate must be a number greater than 0; anything else is refused
   with an error naming the field, and no combined figure is shown.
 
+### R11 — Fields that explain themselves
+
+Two of ten users could not fill the setup fields with confidence: one knew she
+pays "for five" but not whether the number in her head was amps or thousands
+of pounds, and one entered the whole bill where the form wants the price for
+a single amp. The label and a placeholder were not enough.
+
+- **A33** The amps field and the price-per-amp field each show a short hint
+  explaining what to enter, visible before anything is typed, and the hint is
+  tied to its input for screen readers.
+- **A34** The hint never replaces an error: when a field is refused under A2,
+  the error message is shown as well, and names the field.
+
+### R12 — Say what Download and Restore do before they are pressed
+
+Two of ten users would not press the restore button, then labelled
+"Restore from a file", because they thought
+it would erase what they had. Five others had just said they were afraid of
+losing everything when they change phone, which is the worry that button
+answers. The confirmation already explains the replacement in full, but they
+never reached it: nothing on the page says what the button does until it is
+pressed, and a user who is afraid of a button does not press it to find out.
+
+- **A35** The data section explains, in text visible before any button is
+  pressed, that Download saves a copy of the data to the device and that
+  Restore replaces what is in this browser with a copy saved earlier.
+- **A36** The existing confirmation (A24) is unchanged, and cancelling still
+  leaves the data exactly as it was.
+
 ## Edge cases
 
 - 0 or negative amps, negative price, empty form, decimal billing day.
@@ -154,6 +183,9 @@ today's rate instead.
 - Restoring a backup while the setup form is open in edit mode (R8).
 - A very large yearly cost, and a yearly cost before any payment exists (R7).
 - An exchange rate of 0, negative, text, or left empty (R10).
+- A field hint must not hide or replace that field's error message (R11).
+- The data section's explanation must be there before any data exists, since
+  someone restoring onto a new phone sees it first (R12).
 - Offline on the very first visit, before anything is cached (R9).
 
 ## Out of scope (until real users ask)

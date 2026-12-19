@@ -13,12 +13,25 @@ export async function scenario(page, check, size) {
   // ---- R1: set up the subscription ----
   check(await page.visible('#setup-form'), 'R1 empty app shows only the setup form');
   check(!(await page.visible('#summary')), 'R1 no summary before setup');
+  // R11 (A33): the hints are static markup, so they are on screen before the
+  // user types anything. That timing is the whole point of the criterion.
+  check((await page.text('#amps-hint')).length > 0, 'A33 amps hint is there before anything is typed');
+  check((await page.text('#pricePerAmp-hint')).length > 0, 'A33 price hint is there before anything is typed');
+  check((await page.eval(`document.getElementById('amps').getAttribute('aria-describedby')`))
+    .split(' ').includes('amps-hint'), 'A33 the amps hint is tied to its input');
+  check((await page.eval(`document.getElementById('pricePerAmp').getAttribute('aria-describedby')`))
+    .split(' ').includes('pricePerAmp-hint'), 'A33 the price hint is tied to its input');
   check(await page.noSidewaysScroll(), 'no sideways scroll on the setup form');
   await page.screenshot(`${size}-1-setup`);
 
   await page.click('#save-btn');
   check(await page.visible('#provider-error'), 'A2 empty form shows a provider error');
   check(await page.visible('#billingDay-error'), 'A2 empty form shows a billing day error');
+  // R11 (A34): the hint must survive the error, not be replaced by it.
+  check(await page.visible('#amps-hint') && await page.visible('#amps-error'),
+    'A34 a refused field shows its hint and its error together');
+  check((await page.eval(`document.getElementById('amps').getAttribute('aria-describedby')`)) === 'amps-hint amps-error',
+    'A34 the input still points at its error as well as its hint');
   check(await page.noSidewaysScroll(), 'no sideways scroll with errors shown');
   await page.screenshot(`${size}-2-errors`);
 
@@ -212,6 +225,13 @@ export async function scenario(page, check, size) {
     'A18 delete and download hidden with no data');
   check(await page.visible('#restore-file') || await page.visible('#data'),
     'A24 restore is still reachable with no data');
+  // R12 (A35): someone restoring onto a new phone meets this card with no data
+  // at all, so the explanation must not depend on there being any.
+  check(await page.visible('#data-help'), 'A35 the data section explains itself with no data at all');
+  const dataHelp = (await page.text('#data-help')).toLowerCase();
+  check(dataHelp.includes('download') && dataHelp.includes('copy'), 'A35 the text says what Download does');
+  check(dataHelp.includes('restor') && dataHelp.includes('replaces'), 'A35 the text says Restore replaces');
+  check(dataHelp.includes('confirm'), 'A35 the text promises a confirmation first');
   check(!(await page.visible('#cancel-edit-btn')), 'A18 edit mode ended');
   check((await page.value('#provider')) === '' && (await page.value('#currency')) === 'USD', 'A18 form cleared');
   check(!(await page.visible('#amps-error')), 'A18 old errors cleared');
