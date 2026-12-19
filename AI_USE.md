@@ -32,6 +32,14 @@ session, without running our agents. We removed it (commits `4731d6d` and
 `4e4e009`) and kept only `SPEC.md`, `CLAUDE.md` and `README.md` from it, so
 that the app itself is built through the agent loop below.
 
+### A note on the agents in this session (19 Dec 2026)
+
+Claude Code was started from the home folder, not from the repo, so it did not
+load `.claude/agents/`. The architect, tester and reviewer roles below were run
+as subagents given the exact contents of our agent files as their instructions,
+not as the named agents. The roles and tool limits were the same; the loading
+was not. Starting Claude Code inside the repo loads them properly.
+
 ## Rules we follow
 
 - No real personal data in prompts, code, tests or commits.
@@ -69,3 +77,10 @@ One line per subagent run.
 | 2026-12-07 | R5 | tester | 143/143 unit tests pass; browser check passes at 375, 320 and 1280 px including the three new layout checks. Looked at the 320 px screenshot: each row reads month / amount / "Paid on …" with Delete beside it, no line starts with "·", no sideways scroll. |
 | 2026-12-07 | R5 | reviewer | **APPROVE.** `textContent` only, `logic.js` untouched, no outside requests, 143/143 pass; the CSS dot is skipped by screen readers. Non-blocking notes: the browser check repeats the 600 px breakpoint instead of using `matchMedia`; a row between 600 and 700 px could in theory still wrap at the space (not reachable with current widths). |
 | 2026-12-07 | Deploy | Claude Code | Deployed the committed files (`git archive HEAD`) to Netlify with `netlify-cli deploy --prod --no-build --allow-anonymous`; in Chrome the user's new Netlify account (via GitHub) claimed the site and Claude Code set its visibility to Public. Verified HTTP 200 without login by curl and a fresh headless Chrome at 320 px. Added the Netlify link to README.md (the GitHub Pages link returned 404). |
+| 2026-12-19 | R7-R10 | team | Decided on four additions after reviewing the app against SPEC.md: R7 yearly cost, R8 backup and restore, R9 works offline, R10 one combined total at a rate the user types. Wrote them into SPEC.md (A20-A32) with their edge cases before any code, so each still traces to a requirement. Kept "more than one subscription" out of scope and named it as the question to put to real users. |
+| 2026-12-19 | R7 | Claude Code | Found the gap that R7 fixes: SPEC.md's Problem says the user "does not know what the generator costs them per year" and the README promised it, but the app only ever showed money already paid. Nothing was forward-looking. |
+| 2026-12-19 | R7-R10 | architect | Planned all four from SPEC.md (read-only). Answered three risks we had got wrong: a meta-tag CSP is not inherited by a service worker, so `connect-src 'none'` can stay (R9); `parseState` must not be reused alone for restore, because it is deliberately forgiving and a corrupt file would "restore" as an empty app over good data (R8); and the state `version` must stay 1, because `parseState` wipes anything else, so the rate is an optional field instead (R10). Also warned that `manifest.webmanifest` is served as octet-stream by `python -m http.server` and would fail the browser check on a console error. |
+| 2026-12-19 | R7 | Claude Code | Built R7: `yearlyCost` in `logic.js` (rounded bill x 12, null rather than Infinity), a second line in the bill panel, and a CSS rule. `app.js` gained 4 lines and no calculation. |
+| 2026-12-19 | R7 | tester | Added 10 unit tests for A20-A22 (USD, USD rounding 8.33 -> 99.96, LBP whole pounds, after an edit, after a currency change, independent of payments, no subscription, absurd values) and 4 browser checks at 320, 375 and 1280 px: 153/153 pass. |
+| 2026-12-19 | R7 | reviewer | **CHANGES NEEDED**, and it was right. `yearlyCost` correctly returns null on overflow, but `app.js` passed that null to `formatMoney`, which renders "0.00 USD" - so a 306-digit price (which `validateSubscription` accepts) showed a vast monthly bill with "About 0.00 USD per year" underneath it. We reproduced it before fixing. Also caught that README.md and CLAUDE.md still said R1-R6 / A1-A19. Both fixed, a test added to pin the null down, plus two CSS nits. Re-ran: 154/154 unit tests and the browser check pass. |
+| 2026-12-19 | A2 | reviewer | Found a pre-existing gap while reviewing R7, logged for its own fix: `validateSubscription` accepts a 400-digit price as `Infinity`, so the monthly bill itself reads "0.00 USD". Not caused by R7. |

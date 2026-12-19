@@ -51,7 +51,7 @@ screenshots.
 
 | Path | What it is |
 |---|---|
-| `SPEC.md` | Requirements R1–R6 and acceptance criteria A1–A19 |
+| `SPEC.md` | Requirements R1–R10 and acceptance criteria A1–A32 |
 | `CLAUDE.md` | Rules and workflow for Claude Code in this repo |
 | `AI_USE.md` | How we used AI to build this |
 | `.claude/agents/` | Our 3 Claude Code agents: architect, tester, reviewer |

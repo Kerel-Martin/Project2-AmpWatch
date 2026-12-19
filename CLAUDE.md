@@ -4,8 +4,8 @@
 
 AmpWatch, the Generator Bill Tracker: a static web page that tracks one
 generator subscription and its monthly payments. `SPEC.md` is the source of
-truth: every change must trace to a requirement (R1–R6) and its acceptance
-criteria (A1–A19).
+truth: every change must trace to a requirement (R1–R10) and its acceptance
+criteria (A1–A32).
 
 ## Stack (do not change without the team agreeing)
 

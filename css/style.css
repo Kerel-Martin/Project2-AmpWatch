@@ -149,6 +149,13 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
   background: var(--accent-soft);
 }
 .facts .fact-bill dd { font-size: 1.75rem; line-height: 1.2; color: var(--accent); letter-spacing: -0.01em; }
+.facts .fact-bill dd.bill-year {
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+  letter-spacing: 0;
+}
 .facts .fact-due { grid-column: 1 / -1; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .facts .fact-due dd { font-size: 1.15rem; }
 .due-label {

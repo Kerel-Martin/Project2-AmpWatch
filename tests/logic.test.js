@@ -1642,3 +1642,127 @@ describe('R5 Payment history (follow-up)', () => {
     assert.equal(r.payment.amount, 150001);
   });
 });
+
+describe('R7 Yearly cost', () => {
+  test('test_A20_yearly_cost_is_bill_times_twelve_usd', () => {
+    // Given a saved subscription of 5 amps at 12 USD per amp (bill 60 USD)
+    const state = savedState([]);
+    assert.equal(AW.monthlyBill(state.subscription), 60);
+    // When the yearly cost is calculated
+    const year = AW.yearlyCost(state.subscription);
+    // Then it is 12 monthly bills, shown with 2 decimals
+    assert.equal(year, 720);
+    assert.equal(AW.formatMoney(year, 'USD'), '720.00 USD');
+  });
+
+  test('test_A20_yearly_cost_rounds_like_the_bill_usd', () => {
+    // Given 2.5 amps at 3.33 USD: the bill rounds to 8.33 USD (A6)
+    const state = savedState([], { amps: '2.5', pricePerAmp: '3.33' });
+    assert.equal(AW.monthlyBill(state.subscription), 8.33);
+    // When the yearly cost is calculated
+    // Then it is the rounded bill x 12, still at 2 decimals (not 99.9)
+    assert.equal(AW.yearlyCost(state.subscription), 99.96);
+    assert.equal(AW.formatMoney(AW.yearlyCost(state.subscription), 'USD'), '99.96 USD');
+  });
+
+  test('test_A20_yearly_cost_is_whole_pounds_lbp', () => {
+    // Given 10 amps at 100000 LBP per amp (bill 1,000,000 LBP)
+    const state = savedState([], { amps: '10', pricePerAmp: '100000', currency: 'LBP' });
+    // When the yearly cost is calculated
+    const year = AW.yearlyCost(state.subscription);
+    // Then it is whole pounds, with no decimals (A6)
+    assert.equal(year, 12000000);
+    assert.equal(AW.formatMoney(year, 'LBP'), '12,000,000 LBP');
+  });
+
+  test('test_A20_yearly_cost_rounds_to_whole_pounds_lbp', () => {
+    // Given a bill that is not a whole number of pounds before rounding
+    const state = savedState([], { amps: '3', pricePerAmp: '0.5', currency: 'LBP' });
+    // When the bill is rounded to whole pounds first (1.5 -> 2)
+    assert.equal(AW.monthlyBill(state.subscription), 2);
+    // Then the year is 12 of those whole pounds
+    assert.equal(AW.yearlyCost(state.subscription), 24);
+  });
+
+  test('test_A21_yearly_cost_uses_new_values_after_edit', () => {
+    // Given a saved subscription of 5 A x 12 USD (720 USD per year)
+    const state = savedState([]);
+    assert.equal(AW.yearlyCost(state.subscription), 720);
+    // When the user edits it to 6 A x 15 USD
+    const r = AW.validateSubscription(validForm({ amps: '6', pricePerAmp: '15' }));
+    const next = AW.saveSubscription(state, r.value, TODAY);
+    // Then the yearly cost uses the new values at once
+    assert.equal(AW.yearlyCost(next.subscription), 1080);
+  });
+
+  test('test_A21_yearly_cost_follows_a_currency_change', () => {
+    // Given a USD subscription
+    const state = savedState([]);
+    assert.equal(AW.formatMoney(AW.yearlyCost(state.subscription), 'USD'), '720.00 USD');
+    // When the user switches it to LBP
+    const r = AW.validateSubscription(validForm({ currency: 'LBP' }));
+    const next = AW.saveSubscription(state, r.value, TODAY);
+    // Then the estimate is shown in the new currency, with no decimals
+    assert.equal(next.subscription.currency, 'LBP');
+    assert.equal(AW.formatMoney(AW.yearlyCost(next.subscription), 'LBP'), '720 LBP');
+  });
+
+  test('test_A22_yearly_cost_is_independent_of_payments', () => {
+    // Given a subscription with one payment already recorded
+    const state = savedState([testPayment()]);
+    // When the yearly cost is calculated
+    // Then it is the estimate from the price, not money already paid (A22)
+    assert.equal(AW.yearlyCost(state.subscription), 720);
+    // And it is there before any payment exists at all
+    assert.equal(AW.yearlyCost(savedState([]).subscription), 720);
+  });
+
+  test('test_A20_no_subscription_has_no_yearly_cost', () => {
+    // Given there is no subscription yet (edge case in SPEC.md)
+    // When the yearly cost is asked for
+    // Then it is null, like the monthly bill, and nothing is shown
+    assert.equal(AW.yearlyCost(null), null);
+    assert.equal(AW.yearlyCost(undefined), null);
+    assert.equal(AW.yearlyCost({}), null);
+    assert.equal(AW.yearlyCost(AW.createEmptyState().subscription), null);
+  });
+
+  test('test_A20_absurd_values_give_null_not_infinity', () => {
+    // Given an absurdly large amps x price (edge case: a very large yearly cost)
+    const sub = {
+      provider: 'Test generator', amps: 1e308, pricePerAmp: 1e308,
+      currency: 'USD', billingDay: 15, createdOn: TODAY,
+    };
+    // When the yearly cost is calculated
+    // Then it is null rather than Infinity, so the page never shows "Infinity"
+    assert.equal(AW.yearlyCost(sub), null);
+  });
+
+  test('test_A20_null_year_must_not_be_formatted_as_zero', () => {
+    // Given a price so large that the bill is finite but the year overflows
+    const sub = {
+      provider: 'Test generator', amps: 1, pricePerAmp: 1e306,
+      currency: 'USD', billingDay: 15, createdOn: TODAY,
+    };
+    // When the bill and the yearly cost are calculated
+    const bill = AW.monthlyBill(sub);
+    const year = AW.yearlyCost(sub);
+    // Then there is a real bill but no yearly estimate
+    assert.equal(typeof bill, 'number');
+    assert.equal(year, null);
+    // And formatMoney would turn that null into a misleading "0.00 USD", so
+    // app.js must check for null before formatting. This test pins down why.
+    assert.equal(AW.formatMoney(null, 'USD'), '0.00 USD');
+  });
+
+  test('test_A20_invalid_subscription_values_give_null', () => {
+    // Given subscriptions that the bill itself refuses (0 amps, negative price)
+    const base = { provider: 'Test generator', currency: 'USD', billingDay: 15, createdOn: TODAY };
+    // When the yearly cost is asked for
+    // Then it is null in each case
+    assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: 0, pricePerAmp: 12 })), null);
+    assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: -5, pricePerAmp: 12 })), null);
+    assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: 5, pricePerAmp: -1 })), null);
+    assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: 5, pricePerAmp: 12, currency: 'EUR' })), null);
+  });
+});

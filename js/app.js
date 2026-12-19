@@ -55,6 +55,14 @@
     $('sum-amps').textContent = String(sub.amps) + ' A';
     $('sum-price').textContent = AW.formatPrice(sub.pricePerAmp, sub.currency);
     $('sum-bill').textContent = AW.formatMoney(AW.monthlyBill(sub), sub.currency);
+    // R7 (A20-A22): forward-looking estimate, recomputed here so editing the
+    // subscription updates it at once, and labelled so it is not read as paid.
+    // yearlyCost is null when the figure would overflow; show nothing rather
+    // than formatMoney(null), which would read "0.00 USD" under a huge bill.
+    var year = AW.yearlyCost(sub);
+    $('sum-year').textContent = year === null
+      ? '' : 'About ' + AW.formatMoney(year, sub.currency) + ' per year at today\u2019s price';
+    $('sum-year').hidden = year === null;
     $('sum-day').textContent = 'Day ' + sub.billingDay;
 
     // R3: next due date and overdue warning

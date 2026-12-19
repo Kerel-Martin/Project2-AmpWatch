@@ -36,6 +36,8 @@ export async function scenario(page, check, size) {
 
   // ---- R2: monthly bill ----
   check((await page.text('#sum-bill')) === '60.00 USD', 'A5 5 A x 12 USD shows a 60.00 USD bill');
+  check((await page.text('#sum-year')) === 'About 720.00 USD per year at today\u2019s price',
+    'A20 yearly cost is 12 x the bill, labelled as an estimate');
 
   await page.reload();
   check((await page.text('#sum-provider')) === 'Test generator', 'A3 subscription still there after reload');
@@ -46,6 +48,8 @@ export async function scenario(page, check, size) {
   await page.click('#save-btn');
   check((await page.text('#sum-amps')).startsWith('10'), 'A4 edited amps shown');
   check((await page.text('#sum-bill')) === '120.00 USD', 'A4/A5 bill uses the edited amps');
+  check((await page.text('#sum-year')).startsWith('About 1,440.00 USD'),
+    'A21 yearly cost follows the edited amps at once');
 
   await page.click('#edit-btn');
   await page.fill('#amps', '2.5');
@@ -60,6 +64,10 @@ export async function scenario(page, check, size) {
   await page.fill('#currency', 'LBP');
   await page.click('#save-btn');
   check((await page.text('#sum-bill')) === '540,000,000 LBP', 'A6 LBP bill in whole pounds');
+  check((await page.text('#sum-year')).startsWith('About 6,480,000,000 LBP'),
+    'A21 yearly cost follows the currency change, whole pounds');
+  check((await page.text('#sum-year')).includes('at today'),
+    'A22 yearly cost is marked as an estimate at today price');
   check(await page.noSidewaysScroll(), 'no sideways scroll with a large LBP bill');
   await page.screenshot(`${size}-4-lbp-bill`);
 

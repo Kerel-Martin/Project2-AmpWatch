@@ -85,6 +85,61 @@ and billing day (the day of the month the bill is due).
 - **A19** No data is sent over the network. Nothing but the page's own files is
   loaded.
 
+### R7 — Yearly cost
+
+The Problem above says the user does not know what the generator costs per
+year. R1-R6 only show what was already paid, so the app adds a forward-looking
+estimate.
+
+- **A20** Given a saved subscription, the page shows an estimated yearly cost
+  of `monthly bill x 12`, in the subscription's currency, rounded by the same
+  rule as the bill (USD 2 decimals, LBP whole pounds).
+- **A21** Given a saved subscription, when the user edits amps, price or
+  currency, then the estimated yearly cost uses the new values at once.
+- **A22** The estimate is labelled as an estimate at today's price, so it is
+  not mistaken for money already paid.
+
+### R8 — Backup and restore
+
+All data lives in one browser, so clearing the browser or changing phone loses
+everything. The user can take a copy with them. The file is made and read in
+the browser; it is never uploaded (A19 still holds).
+
+- **A23** Given a saved subscription, when the user chooses "Download my data",
+  then a JSON file of the subscription and all payments is saved to the device.
+- **A24** Given a backup file, when the user restores it and confirms, then it
+  replaces the data in the browser and the page shows the restored values.
+- **A25** Given a file that is not a valid backup (wrong format, corrupt, or
+  not matching the stored shape), when the user restores it, then an error
+  message is shown and the data already in the browser is left unchanged.
+
+### R9 — Works without a connection
+
+The user pays for a generator because the power is unreliable, and the internet
+usually goes with it. The app must open with no connection.
+
+- **A26** Given the page was opened once, when the device is offline and the
+  user opens it again, then the app loads and all saved data is there.
+- **A27** The app can be added to a phone's home screen and opens with its own
+  name and icon.
+- **A28** Only the app's own files are cached. No outside file is fetched or
+  stored (A19 still holds).
+
+### R10 — One combined total, at a rate the user types
+
+A household can pay some months in USD and some in LBP. The app never adds two
+currencies on its own, because no rate can be fetched (A19). The user may type
+today's rate instead.
+
+- **A29** The user can enter an exchange rate in LBP per 1 USD, and clear it
+  again. It is saved with the rest of the data.
+- **A30** Given a rate is set, the payment totals also show one combined figure
+  in USD, labelled with the rate used.
+- **A31** Given no rate is set, no combined figure is shown and the totals stay
+  exactly as in A17 (one line per currency).
+- **A32** The rate must be a number greater than 0; anything else is refused
+  with an error naming the field, and no combined figure is shown.
+
 ## Edge cases
 
 - 0 or negative amps, negative price, empty form, decimal billing day.
@@ -94,8 +149,18 @@ and billing day (the day of the month the bill is due).
 - Changing the currency after payments were recorded (old payments keep their
   own currency).
 - Corrupted or missing `localStorage` data (the app starts empty instead of crashing).
+- A backup file that is empty, not JSON, JSON of the wrong shape, or from a
+  newer version of the app (R8).
+- Restoring a backup while the setup form is open in edit mode (R8).
+- A very large yearly cost, and a yearly cost before any payment exists (R7).
+- An exchange rate of 0, negative, text, or left empty (R10).
+- Offline on the very first visit, before anything is cached (R9).
 
 ## Out of scope (until real users ask)
 
-SMS or push reminders, more than one subscription, accounts, sharing with the
-generator owner, kWh-based (meter) billing.
+SMS or push reminders, more than one subscription (tracking other bills such
+as internet or streaming), accounts, sharing with the generator owner,
+kWh-based (meter) billing.
+
+More than one subscription is the main thing we are asking real users about. If
+they ask for it, it becomes a requirement here first, like R7-R10 did.

@@ -6,6 +6,7 @@
   var STORAGE_KEY = 'ampwatch.v1';
   var CURRENCIES = ['USD', 'LBP'];
   var MAX_PROVIDER_LENGTH = 60;
+  var MONTHS_IN_YEAR = 12;
 
   // ---------- small helpers ----------
 
@@ -175,6 +176,18 @@
     if (CURRENCIES.indexOf(subscription.currency) === -1) return null;
     var bill = roundMoney(amps * price, subscription.currency);
     return isFinite(bill) ? bill : null;
+  }
+
+  // R7 (A20): an estimate of what the subscription costs for a whole year at
+  // today's price: monthly bill x 12, rounded for the currency. It is a
+  // forward-looking estimate, not money already paid (A22). Returns null when
+  // there is no valid subscription, and null rather than Infinity for absurd
+  // input.
+  function yearlyCost(subscription) {
+    var bill = monthlyBill(subscription);
+    if (bill === null) return null;
+    var cost = roundMoney(bill * MONTHS_IN_YEAR, subscription.currency);
+    return isFinite(cost) ? cost : null;
   }
 
   // ---------- state ----------
@@ -476,6 +489,7 @@
     amountInputValue: amountInputValue,
     formatPrice: formatPrice,
     monthlyBill: monthlyBill,
+    yearlyCost: yearlyCost,
     createEmptyState: createEmptyState,
     validateSubscription: validateSubscription,
     saveSubscription: saveSubscription,
