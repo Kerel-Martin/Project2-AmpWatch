@@ -211,7 +211,50 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .totals dd { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .total-line { display: block; }
 
+/* R10: the optional rate, kept visually secondary to the real totals. */
+.rate-form { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rate-form label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+.rate-form input { width: 100%; box-sizing: border-box; }
+.rate-form .actions { margin-top: 10px; }
+.facts .totals-combined {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.facts .totals-combined dt { font-size: 0.8rem; }
+.facts .totals-combined dd { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+
 .data-actions { margin-top: 14px; }
+
+/* R8: the file input is hidden but still reachable by keyboard and by a
+   screen reader; its <label class="btn"> is what the user sees and clicks.
+   display:none would make the control unreachable, so it is not used. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* a <label> styled as a button needs the box model buttons get for free */
+label.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.visually-hidden:focus-visible + .btn,
+.visually-hidden:focus + .btn,
+label.btn:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

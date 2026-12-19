@@ -58,7 +58,8 @@ describe('R1 Set up the subscription', () => {
   test('test_A1_valid_form_is_saved_into_empty_state', () => {
     // Given an empty app
     const state = AW.createEmptyState();
-    assert.deepEqual(state, { version: 1, subscription: null, payments: [] });
+    // rate is null until the user sets one (R10, A29/A31)
+    assert.deepEqual(state, { version: 1, subscription: null, payments: [], rate: null });
 
     // When the user submits a valid form
     const r = AW.validateSubscription(validForm());
@@ -1420,9 +1421,10 @@ function appJsFiles() {
     .map((f) => 'js/' + f);
 }
 
-// The files A19 scans: the page, its stylesheet and its scripts. Not tests/.
+// The files A19 scans: the page, its stylesheet and its scripts, plus the
+// service worker and the manifest, which the page also loads (R9). Not tests/.
 function scannedFiles() {
-  return ['index.html', 'css/style.css'].concat(appJsFiles());
+  return ['index.html', 'css/style.css', 'sw.js', 'manifest.json'].concat(appJsFiles());
 }
 
 // True for relative paths like "css/a.css", "./x", "../x" (no scheme, no leading /).
@@ -1764,5 +1766,546 @@ describe('R7 Yearly cost', () => {
     assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: -5, pricePerAmp: 12 })), null);
     assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: 5, pricePerAmp: -1 })), null);
     assert.equal(AW.yearlyCost(Object.assign({}, base, { amps: 5, pricePerAmp: 12, currency: 'EUR' })), null);
+  });
+});
+
+describe('R8 Backup and restore', () => {
+  function backupText(state) {
+    return JSON.stringify(state, null, 2);
+  }
+
+  test('test_A23_A24_backup_round_trip_keeps_everything', () => {
+    // Given a subscription with two payments
+    const state = savedState([
+      testPayment(),
+      testPayment({ id: 'test-pay-2', month: { y: 2026, m: 9 }, amount: 55, paidOn: { y: 2026, m: 9, d: 3 } }),
+    ]);
+    // When it is written to a backup and read back
+    const r = AW.parseBackup(backupText(state));
+    // Then the file is accepted and nothing is lost
+    assert.equal(r.ok, true);
+    assert.equal(r.error, null);
+    assert.equal(r.state.subscription.provider, 'Test generator');
+    assert.equal(r.state.subscription.amps, 5);
+    assert.equal(r.state.payments.length, 2);
+    assert.deepEqual(r.state, AW.parseState(AW.serializeState(state)));
+  });
+
+  test('test_A23_backup_file_name_is_dated', () => {
+    // Given today is 19 December 2026
+    // When the backup file is named
+    // Then the name carries the date, zero padded
+    assert.equal(AW.backupFileName({ y: 2026, m: 11, d: 19 }), 'ampwatch-backup-2026-12-19.json');
+    assert.equal(AW.backupFileName({ y: 2027, m: 0, d: 5 }), 'ampwatch-backup-2027-01-05.json');
+    // And a missing date still gives a usable name instead of throwing
+    assert.equal(AW.backupFileName(null), 'ampwatch-backup.json');
+  });
+
+  test('test_A25_empty_file_is_refused', () => {
+    // Given an empty file (edge case in SPEC.md)
+    for (const bad of ['', '   ', '\n']) {
+      // When it is restored
+      const r = AW.parseBackup(bad);
+      // Then it is refused with a message, and no state comes back
+      assert.equal(r.ok, false);
+      assert.equal(r.state, null);
+      assert.match(r.error, /empty/i);
+    }
+    assert.equal(AW.parseBackup(null).ok, false);
+    assert.equal(AW.parseBackup(undefined).ok, false);
+  });
+
+  test('test_A25_file_that_is_not_json_is_refused', () => {
+    // Given a file that is not JSON at all
+    const r = AW.parseBackup('this is my shopping list');
+    // Then it is refused and says so
+    assert.equal(r.ok, false);
+    assert.equal(r.state, null);
+    assert.match(r.error, /not JSON/i);
+  });
+
+  test('test_A25_json_of_the_wrong_shape_is_refused', () => {
+    // Given JSON that is not an AmpWatch backup (edge case: wrong shape)
+    for (const bad of ['[]', 'null', '42', '"text"', '{}', '{"hello":"world"}']) {
+      const r = AW.parseBackup(bad);
+      assert.equal(r.ok, false, 'should refuse ' + bad);
+      assert.equal(r.state, null);
+    }
+  });
+
+  test('test_A25_backup_from_a_newer_version_is_refused_by_name', () => {
+    // Given a backup written by a later version of the app (edge case)
+    const r = AW.parseBackup(JSON.stringify({ version: 2, subscription: null, payments: [] }));
+    // Then it is refused, and the message says why rather than "not a backup"
+    assert.equal(r.ok, false);
+    assert.match(r.error, /newer version/i);
+  });
+
+  test('test_A25_invalid_subscription_is_refused_not_emptied', () => {
+    // Given a file whose subscription is not valid (0 amps)
+    const bad = { version: 1, subscription: { provider: 'Test generator', amps: 0, pricePerAmp: 12, currency: 'USD', billingDay: 15, createdOn: TODAY }, payments: [] };
+    // When it is restored
+    const r = AW.parseBackup(JSON.stringify(bad));
+    // Then it is refused. parseState would have returned an EMPTY state here,
+    // which is the A25 hazard: a "successful" restore that wipes good data.
+    assert.equal(r.ok, false);
+    assert.equal(r.state, null);
+    assert.match(r.error, /subscription/i);
+    assert.deepEqual(AW.parseState(JSON.stringify(bad)), AW.createEmptyState());
+  });
+
+  test('test_A25_one_bad_payment_refuses_the_whole_file', () => {
+    // Given a file with one good payment and one broken one
+    const state = savedState([testPayment()]);
+    const data = JSON.parse(AW.serializeState(state));
+    data.payments.push({ id: 'broken', month: { y: 2026, m: 9 }, amount: -5, currency: 'USD', paidOn: { y: 2026, m: 9, d: 1 } });
+    // When it is restored
+    const r = AW.parseBackup(JSON.stringify(data));
+    // Then the file is refused rather than silently losing the bad entry
+    assert.equal(r.ok, false);
+    assert.match(r.error, /payments/i);
+    // And parseState, by contrast, would have dropped it without telling anyone
+    assert.equal(AW.parseState(JSON.stringify(data)).payments.length, 1);
+  });
+
+  test('test_A25_duplicate_month_is_refused_so_A13_still_holds', () => {
+    // Given a file that pays the same month twice (A13 must survive a restore)
+    const state = savedState([
+      testPayment(),
+      testPayment({ id: 'test-pay-2' }),
+    ]);
+    const r = AW.parseBackup(AW.serializeState(state));
+    assert.equal(r.ok, false);
+    assert.match(r.error, /same month twice/i);
+  });
+
+  test('test_A25_duplicate_id_is_refused', () => {
+    // Given two payments sharing an id (delete would remove both)
+    const state = savedState([
+      testPayment(),
+      testPayment({ month: { y: 2026, m: 9 }, paidOn: { y: 2026, m: 9, d: 2 } }),
+    ]);
+    const r = AW.parseBackup(AW.serializeState(state));
+    assert.equal(r.ok, false);
+    assert.match(r.error, /same id/i);
+  });
+
+  test('test_A25_payments_without_a_subscription_are_refused', () => {
+    // Given payments but no subscription (an impossible state in the app)
+    const data = { version: 1, subscription: null, payments: [testPayment()] };
+    const r = AW.parseBackup(JSON.stringify(data));
+    assert.equal(r.ok, false);
+    assert.match(r.error, /no subscription/i);
+  });
+
+  test('test_A24_an_empty_but_valid_backup_restores', () => {
+    // Given a backup taken before anything was entered
+    const r = AW.parseBackup(JSON.stringify(AW.createEmptyState()));
+    // Then it is valid: restoring "nothing" is a real choice
+    assert.equal(r.ok, true);
+    assert.equal(r.state.subscription, null);
+    assert.deepEqual(r.state.payments, []);
+  });
+
+  test('test_A25_unknown_keys_are_ignored_not_refused', () => {
+    // Given a backup from a later version carrying a field we do not know
+    const data = JSON.parse(AW.serializeState(savedState([])));
+    data.somethingNew = { hello: 'world' };
+    // When it is restored
+    const r = AW.parseBackup(JSON.stringify(data));
+    // Then it still restores, and the unknown field is simply dropped
+    assert.equal(r.ok, true);
+    assert.equal(r.state.subscription.provider, 'Test generator');
+    assert.equal(r.state.somethingNew, undefined);
+  });
+
+  test('test_A25_a_payment_id_named_after_a_prototype_member_is_fine', () => {
+    // Given a backup with ONE payment whose id happens to be "toString"
+    // (a bare {} lookup table would call that a duplicate of nothing)
+    for (const id of ['toString', '__proto__', 'constructor', 'valueOf', 'hasOwnProperty']) {
+      const data = {
+        version: 1,
+        subscription: savedState([]).subscription,
+        payments: [{ id, month: { y: 2026, m: 10 }, amount: 60, currency: 'USD', paidOn: { y: 2026, m: 10, d: 1 } }],
+      };
+      // When it is restored / Then it is accepted, not refused as a duplicate
+      const r = AW.parseBackup(JSON.stringify(data));
+      assert.equal(r.ok, true, `id "${id}" should be accepted, got: ${r.error}`);
+      assert.equal(r.state.payments.length, 1);
+    }
+  });
+
+  test('test_A25_a_deeply_nested_file_is_refused_not_thrown', () => {
+    // Given a file with a legal subscription carrying a 60000-deep unknown
+    // field: JSON.parse copes, but serializing it again blows the stack
+    const deep = '['.repeat(60000) + ']'.repeat(60000);
+    const sub = savedState([]).subscription;
+    const text = '{"version":1,"subscription":' +
+      JSON.stringify(sub).replace(/}$/, ',"junk":' + deep + '}') +
+      ',"payments":[]}';
+    // When it is restored
+    // Then it comes back as a refusal. parseBackup promises to return a
+    // result, never to throw, so a caller cannot be caught out by it.
+    let r;
+    assert.doesNotThrow(() => { r = AW.parseBackup(text); });
+    assert.equal(r.ok, false);
+    assert.equal(r.state, null);
+    assert.ok(r.error.length > 0);
+  });
+
+  test('test_A25_a_billing_day_stored_as_text_is_refused', () => {
+    // Given a hand-edited file whose billingDay is the string "15"
+    const sub = Object.assign({}, savedState([]).subscription, { billingDay: '15' });
+    const r = AW.parseBackup(JSON.stringify({ version: 1, subscription: sub, payments: [] }));
+    // Then it does not match the stored shape, so it is refused (A25)
+    assert.equal(r.ok, false);
+    assert.match(r.error, /subscription/i);
+  });
+
+  test('test_A23_the_downloaded_text_is_what_restore_accepts', () => {
+    // Given a subscription with a payment
+    const state = savedState([testPayment()]);
+    // When the file is produced the way the Download button produces it
+    const text = AW.serializeBackup(state);
+    // Then it is readable, indented, and restores to the same thing
+    assert.ok(text.includes('\n  '), 'the backup should be indented for a human');
+    const r = AW.parseBackup(text);
+    assert.equal(r.ok, true);
+    assert.equal(r.state.subscription.provider, 'Test generator');
+    assert.equal(r.state.payments.length, 1);
+    assert.deepEqual(r.state, AW.parseState(AW.serializeState(state)));
+  });
+
+  test('test_A24_restore_message_says_when_a_file_is_empty', () => {
+    // Given data in the browser and a backup that holds nothing
+    const current = savedState([testPayment()]);
+    const msg = AW.restoreMessage(current, AW.createEmptyState());
+    // Then the question says the subscription goes too, which is the larger
+    // half of what is lost, instead of only counting payments
+    assert.match(msg, /subscription/i);
+    assert.match(msg, /empty app/i);
+    assert.match(msg, /cannot be undone/i);
+  });
+
+  test('test_A24_restore_message_names_what_is_replaced', () => {
+    // Given data in the browser and a file with fewer payments
+    const current = savedState([testPayment(), testPayment({ id: 'p2', month: { y: 2026, m: 9 } })]);
+    const incoming = AW.parseBackup(AW.serializeState(savedState([testPayment()]))).state;
+    // When the user is asked to confirm
+    const msg = AW.restoreMessage(current, incoming);
+    // Then the question names both sides and warns it cannot be undone
+    assert.match(msg, /2 payments/);
+    assert.match(msg, /1 payment\b/);
+    assert.match(msg, /cannot be undone/i);
+  });
+
+  test('test_A24_restore_message_when_the_browser_is_empty', () => {
+    // Given nothing saved yet (a new phone)
+    const incoming = AW.parseBackup(AW.serializeState(savedState([testPayment()]))).state;
+    const msg = AW.restoreMessage(AW.createEmptyState(), incoming);
+    // Then nothing is said about replacing, because nothing is being replaced
+    assert.doesNotMatch(msg, /replace/i);
+    assert.match(msg, /1 payment\b/);
+  });
+});
+
+describe('R9 Works without a connection', () => {
+  const REPO = path.join(__dirname, '..');
+
+  function swSource() {
+    return readAppFile('sw.js');
+  }
+
+  function precacheList() {
+    // The array literal assigned to PRECACHE in sw.js.
+    const m = swSource().match(/var PRECACHE = \[([\s\S]*?)\];/);
+    assert.ok(m, 'sw.js has no PRECACHE list');
+    return m[1].split(',')
+      .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+      .filter((s) => s.length > 0 && !s.startsWith('//'));
+  }
+
+  test('test_A26_service_worker_exists_and_is_registered', () => {
+    // Given the app / When the page's script is read
+    const app = readAppFile('js/app.js');
+    // Then it registers the worker by a relative path, so the scope is right
+    // both at / locally and at /Project2-AmpWatch/ on GitHub Pages
+    assert.match(app, /navigator\.serviceWorker\.register\(\s*'\.\/sw\.js'\s*\)/);
+    // And the registration cannot throw on file:// or log a console error
+    assert.match(app, /'serviceWorker' in navigator/);
+    assert.match(app, /\[?'?catch'?\]?\(/);
+  });
+
+  test('test_A28_every_precached_file_is_our_own_and_relative', () => {
+    // Given the precache list in sw.js
+    const list = precacheList();
+    assert.ok(list.length > 0, 'the precache list is empty');
+    for (const entry of list) {
+      // When each entry is checked
+      // Then it is a relative path to one of our files, never another site
+      assert.ok(isRelativeUrl(entry), `precached "${entry}" is not a relative path`);
+      assert.ok(!entry.includes('//'), `precached "${entry}" looks like another site`);
+    }
+  });
+
+  test('test_A28_every_precached_file_exists_on_disk', () => {
+    // Given the precache list / When each entry is looked for
+    for (const entry of precacheList()) {
+      if (entry === './') continue; // the directory itself, served as index.html
+      // Then the file is really there, so a rename cannot silently drop a
+      // file out of the offline cache
+      assert.ok(fs.existsSync(path.join(REPO, entry)), `precached "${entry}" is missing from the repo`);
+    }
+  });
+
+  test('test_A28_the_page_files_are_all_precached', () => {
+    // Given the files the page needs to run
+    const list = precacheList();
+    // When the list is checked
+    // Then every one of them is cached, or the app breaks offline
+    for (const needed of ['index.html', 'css/style.css', 'js/logic.js', 'js/app.js']) {
+      assert.ok(list.includes(needed), `${needed} is not in the precache list`);
+    }
+  });
+
+  test('test_A28_worker_never_caches_another_site', () => {
+    // Given the service worker
+    const sw = swSource();
+    // When its fetch handler is read
+    // Then it leaves anything cross-origin alone, and only stores basic
+    // (same-origin, non-opaque) responses
+    assert.match(sw, /url\.origin !== self\.location\.origin/);
+    assert.match(sw, /response\.type === 'basic'/);
+    // And it never names another site
+    assert.ok(!/https?:\/\//.test(sw.replace(/\/\/[^\n]*/g, '')), 'sw.js names an absolute URL');
+  });
+
+  test('test_A28_cache_name_is_versioned_and_old_caches_are_deleted', () => {
+    // Given the service worker / When the cache handling is read
+    const sw = swSource();
+    // Then the cache has a version in its name and others are purged, so a
+    // stale copy cannot outlive a change
+    assert.match(sw, /var CACHE = 'ampwatch-v\d+'/);
+    assert.match(sw, /caches\.delete/);
+    assert.match(sw, /skipWaiting/);
+    assert.match(sw, /clients\.claim/);
+  });
+
+  test('test_A27_manifest_is_valid_and_installable', () => {
+    // Given manifest.json
+    const manifest = JSON.parse(readAppFile('manifest.json'));
+    // When it is read
+    // Then it has what a phone needs to add the app to the home screen
+    assert.equal(manifest.name, 'AmpWatch: Generator Bill Tracker');
+    assert.equal(manifest.short_name, 'AmpWatch');
+    assert.equal(manifest.display, 'standalone');
+    // And its paths are relative, so it works under /Project2-AmpWatch/ too
+    assert.ok(isRelativeUrl(manifest.start_url), 'start_url is not relative');
+    assert.ok(isRelativeUrl(manifest.scope), 'scope is not relative');
+    // And every icon is one of our own files that really exists
+    assert.ok(manifest.icons.length >= 2, 'fewer than two icons');
+    for (const icon of manifest.icons) {
+      assert.ok(isRelativeUrl(icon.src), `icon ${icon.src} is not relative`);
+      assert.ok(fs.existsSync(path.join(REPO, icon.src)), `icon ${icon.src} is missing`);
+    }
+    // And the sizes a phone actually asks for are present
+    const sizes = manifest.icons.map((i) => i.sizes);
+    assert.ok(sizes.includes('192x192'), 'no 192x192 icon');
+    assert.ok(sizes.includes('512x512'), 'no 512x512 icon');
+  });
+
+  test('test_A27_page_links_the_manifest_and_the_icon', () => {
+    // Given index.html / When its head is read
+    const html = readAppFile('index.html');
+    // Then the manifest is linked, named .json so python's http.server serves
+    // it as application/json (a .webmanifest would be octet-stream and log a
+    // console error), and the icon is one of our own files
+    assert.match(html, /<link\s+rel="manifest"\s+href="manifest\.json">/);
+    assert.match(html, /<meta\s+name="theme-color"/);
+    assert.match(html, /<link\s+rel="icon"\s+href="icons\/icon\.svg">/);
+  });
+
+  test('test_A19_csp_still_blocks_connections_after_R9', () => {
+    // Given the CSP had to keep working when the service worker arrived
+    const html = readAppFile('index.html');
+    const m = html.match(/<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i);
+    const content = (m[0].match(/\bcontent\s*=\s*"([^"]*)"/i) || [])[1] || '';
+    // When the policy is read
+    // Then connect-src is still 'none': a meta CSP is not inherited by the
+    // worker's scope, so R9 never needed it loosened (A19 still holds)
+    assert.ok(content.includes("connect-src 'none'"), 'connect-src was loosened for R9');
+    assert.ok(content.includes("worker-src 'self'"), 'worker-src is not spelled out');
+    assert.ok(content.includes("manifest-src 'self'"), 'manifest-src is not spelled out');
+  });
+});
+
+describe('R10 One combined total at a rate the user types', () => {
+  const USD_PAYMENT = { id: 'p-usd', month: { y: 2026, m: 10 }, amount: 120, currency: 'USD', paidOn: { y: 2026, m: 10, d: 5 } };
+  const LBP_PAYMENT = { id: 'p-lbp', month: { y: 2026, m: 9 }, amount: 8900000, currency: 'LBP', paidOn: { y: 2026, m: 9, d: 5 } };
+
+  test('test_A29_valid_rates_are_accepted', () => {
+    // Given rates a user might type / When validated / Then accepted
+    assert.deepEqual(AW.validateRate('89000'), { ok: true, value: 89000, error: null });
+    assert.equal(AW.validateRate(' 89000 ').value, 89000);
+    assert.equal(AW.validateRate('1.5').value, 1.5);
+    assert.equal(AW.validateRate('0.0001').value, 0.0001);
+  });
+
+  test('test_A29_an_empty_box_clears_the_rate_and_is_not_an_error', () => {
+    // Given an empty box (edge case: "left empty")
+    for (const raw of ['', '   ', null, undefined]) {
+      const r = AW.validateRate(raw);
+      // Then that is the "clear it" action, not a refusal
+      assert.equal(r.ok, true, `"${raw}" should clear, not fail`);
+      assert.equal(r.value, null);
+      assert.equal(r.error, null);
+    }
+  });
+
+  test('test_A32_zero_negative_and_text_are_refused_naming_the_field', () => {
+    // Given rates that cannot work (edge case: 0, negative, text)
+    for (const raw of ['0', '-5', '-0.01', 'abc', '89,000', '1e']) {
+      const r = AW.validateRate(raw);
+      // Then each is refused with a message that names the field (A2 style)
+      assert.equal(r.ok, false, `"${raw}" should be refused`);
+      assert.equal(r.value, null);
+      assert.match(r.error, /Exchange rate/);
+      assert.match(r.error, /greater than 0/);
+    }
+  });
+
+  test('test_A31_no_rate_means_no_combined_figure', () => {
+    // Given payments in both currencies but no rate set
+    const state = savedState([USD_PAYMENT, LBP_PAYMENT]);
+    assert.equal(state.rate, null);
+    // When the combined total is asked for
+    // Then there is nothing to show at all
+    assert.equal(AW.combinedTotals(state.payments, 2026, state.rate), null);
+    assert.equal(AW.combinedTotals(state.payments, 2026, 0), null);
+    assert.equal(AW.combinedTotals(state.payments, 2026, -1), null);
+    assert.equal(AW.combinedTotals(state.payments, 2026, 'abc'), null);
+    assert.equal(AW.combinedLabel(null), '');
+  });
+
+  test('test_A31_the_per_currency_lines_are_untouched_by_a_rate', () => {
+    // Given the same payments, with and without a rate
+    const payments = [USD_PAYMENT, LBP_PAYMENT];
+    const totals = AW.paymentTotals(payments, 2026);
+    const linesBefore = AW.totalLines(totals.overall, totals.overall);
+    // When a rate is set
+    const withRate = AW.setRate(savedState(payments), 89000);
+    const totalsAfter = AW.paymentTotals(withRate.payments, 2026);
+    // Then A17's lines are exactly the same: the rate only ever adds a row
+    assert.deepEqual(AW.totalLines(totalsAfter.overall, totalsAfter.overall), linesBefore);
+    assert.deepEqual(linesBefore, ['120.00 USD', '8,900,000 LBP']);
+  });
+
+  test('test_A30_the_combined_figure_converts_lbp_at_the_rate', () => {
+    // Given 120 USD and 8,900,000 LBP, at 1 USD = 89,000 LBP
+    const state = AW.setRate(savedState([USD_PAYMENT, LBP_PAYMENT]), 89000);
+    // When the combined total is calculated
+    const c = AW.combinedTotals(state.payments, 2026, state.rate);
+    // Then the LBP is worth 100 USD, so the total is 220.00 USD
+    assert.equal(c.overall, 220);
+    assert.equal(AW.formatMoney(c.overall, 'USD'), '220.00 USD');
+    assert.equal(c.rate, 89000);
+  });
+
+  test('test_A30_the_label_names_the_rate_that_was_used', () => {
+    // Given a rate / When the label is built / Then it says whose rate it is
+    const label = AW.combinedLabel(89000);
+    assert.match(label, /89,000/);
+    assert.match(label, /your rate/i);
+    assert.match(label, /1 USD/);
+  });
+
+  test('test_A30_one_currency_only_still_combines_honestly', () => {
+    // Given payments in USD only and a rate set (edge case)
+    const state = AW.setRate(savedState([USD_PAYMENT]), 89000);
+    const c = AW.combinedTotals(state.payments, 2026, state.rate);
+    // Then the combined figure simply equals the single-currency total
+    assert.equal(c.overall, 120);
+  });
+
+  test('test_A32_an_absurd_rate_gives_null_not_infinity', () => {
+    // Given a rate so small the conversion overflows (edge case)
+    const state = savedState([{ id: 'big', month: { y: 2026, m: 10 }, amount: 1e308, currency: 'LBP', paidOn: { y: 2026, m: 10, d: 1 } }]);
+    assert.equal(AW.combinedTotals(state.payments, 2026, 1e-308), null);
+  });
+
+  test('test_A29_the_rate_survives_every_change_to_the_state', () => {
+    // Given a saved rate
+    let state = AW.setRate(savedState([]), 89000);
+    assert.equal(state.rate, 89000);
+    // When the subscription is edited
+    const v = AW.validateSubscription(validForm({ amps: '9' }));
+    state = AW.saveSubscription(state, v.value, TODAY);
+    assert.equal(state.rate, 89000, 'editing the subscription lost the rate');
+    // And when a payment is added
+    const added = AW.addPayment(state, { month: { y: 2026, m: 10 }, amount: 60, currency: 'USD' }, TODAY);
+    assert.equal(added.ok, true);
+    state = added.state;
+    assert.equal(state.rate, 89000, 'adding a payment lost the rate');
+    // And when a payment is deleted
+    state = AW.deletePayment(state, state.payments[0].id).state;
+    assert.equal(state.rate, 89000, 'deleting a payment lost the rate');
+  });
+
+  test('test_A29_the_rate_is_saved_and_read_back', () => {
+    // Given a saved rate / When written and read like localStorage does
+    const state = AW.setRate(savedState([]), 89000);
+    const back = AW.parseState(AW.serializeState(state));
+    // Then it is still there
+    assert.equal(back.rate, 89000);
+  });
+
+  test('test_A29_data_saved_before_R10_still_loads', () => {
+    // Given a record written before the rate existed (no rate key at all)
+    const old = { version: 1, subscription: savedState([]).subscription, payments: [] };
+    // When it is read
+    const back = AW.parseState(JSON.stringify(old));
+    // Then the subscription survives and the rate is simply not set. The
+    // version stays 1 for exactly this reason: bumping it would have made
+    // parseState wipe every existing user's data on first load.
+    assert.equal(back.subscription.provider, 'Test generator');
+    assert.equal(back.rate, null);
+  });
+
+  test('test_A32_a_bad_rate_in_storage_does_not_wipe_the_data', () => {
+    // Given stored data whose rate is corrupt (edge case)
+    for (const bad of [0, -5, 'abc', NaN, null, {}, []]) {
+      const raw = JSON.stringify({ version: 1, subscription: savedState([]).subscription, payments: [], rate: bad });
+      const back = AW.parseState(raw);
+      // Then the rate degrades to null and everything else is kept
+      assert.equal(back.rate, null, `rate ${JSON.stringify(bad)} should degrade to null`);
+      assert.equal(back.subscription.provider, 'Test generator', 'the subscription must survive a bad rate');
+    }
+  });
+
+  test('test_A29_a_backup_carries_the_rate_and_refuses_a_bad_one', () => {
+    // Given a backup taken with a rate set
+    const state = AW.setRate(savedState([]), 89000);
+    const r = AW.parseBackup(AW.serializeBackup(state));
+    // Then it restores with the rate
+    assert.equal(r.ok, true);
+    assert.equal(r.state.rate, 89000);
+    // And a backup with a nonsense rate is refused outright
+    const bad = JSON.parse(AW.serializeBackup(state));
+    bad.rate = -5;
+    const r2 = AW.parseBackup(JSON.stringify(bad));
+    assert.equal(r2.ok, false);
+    assert.match(r2.error, /exchange rate/i);
+    // And a backup from before R10 restores with no rate
+    const older = JSON.parse(AW.serializeBackup(state));
+    delete older.rate;
+    assert.equal(AW.parseBackup(JSON.stringify(older)).state.rate, null);
+  });
+
+  test('test_A18_deleting_all_data_clears_the_rate_too', () => {
+    // Given a rate is set / When all data is deleted (the key is removed)
+    const back = AW.parseState(null);
+    // Then nothing survives, the rate included
+    assert.equal(back.rate, null);
+    assert.equal(back.subscription, null);
   });
 });

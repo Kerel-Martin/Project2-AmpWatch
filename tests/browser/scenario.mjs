@@ -203,8 +203,15 @@ export async function scenario(page, check, size) {
   await page.click('#delete-all-btn');
   check(await page.visible('#setup-form'), 'A18 back to the empty setup form');
   check((await page.text('#setup-title')) === 'Set up your subscription', 'A18 setup title, not edit');
-  check(!(await page.visible('#summary')) && !(await page.visible('#data')) && !(await page.visible('#payments')),
-    'A18 summary, payments and data cards hidden');
+  // R8 (A24) changed this on purpose: the data card now stays visible so that
+  // Restore is reachable on a device with no data. Only its data-dependent
+  // controls are hidden, which is what A18 actually means here.
+  check(!(await page.visible('#summary')) && !(await page.visible('#payments')),
+    'A18 summary and payments cards hidden');
+  check(!(await page.visible('#delete-all-btn')) && !(await page.visible('#download-btn')),
+    'A18 delete and download hidden with no data');
+  check(await page.visible('#restore-file') || await page.visible('#data'),
+    'A24 restore is still reachable with no data');
   check(!(await page.visible('#cancel-edit-btn')), 'A18 edit mode ended');
   check((await page.value('#provider')) === '' && (await page.value('#currency')) === 'USD', 'A18 form cleared');
   check(!(await page.visible('#amps-error')), 'A18 old errors cleared');
@@ -228,4 +235,171 @@ export async function scenario(page, check, size) {
   check((await page.value('#provider')) === '', 'A18 other tab delete clears the old values from the form');
   check(await page.eval(`localStorage.getItem('ampwatch.v1') === null`), 'A18 old data not written back');
   await page.eval(`localStorage.removeItem('other.app')`);
+
+  // ---- R8: backup and restore (A23, A24, A25) ----
+
+  // Start from a known app with one payment, and take a backup of it.
+  await fillSetup(page, { provider: 'Test generator', amps: '8', pricePerAmp: '10', currency: 'USD', billingDay: '15' });
+  await page.click('#save-btn');
+  await page.click('#pay-btn');
+  check(await page.visible('#download-btn'), 'A23 download button shown once there is data');
+  const backup = await page.eval(`localStorage.getItem('ampwatch.v1')`);
+  check(JSON.parse(backup).payments.length === 1, 'A23 backup carries the payment');
+
+  // A25: a file that is not a backup changes nothing at all.
+  const before = await page.eval(`localStorage.getItem('ampwatch.v1')`);
+  await page.dropFile('#restore-file', 'this is my shopping list');
+  check(await page.visible('#restore-error'), 'A25 a file that is not JSON shows an error');
+  check((await page.text('#restore-error')).length > 0, 'A25 the error says what is wrong');
+  check((await page.eval(`localStorage.getItem('ampwatch.v1')`)) === before,
+    'A25 a bad file leaves the saved data byte for byte unchanged');
+  check((await page.text('#sum-provider')) === 'Test generator', 'A25 the page still shows the old data');
+
+  // A25: valid JSON of the wrong shape is refused too, and still changes nothing.
+  await page.dropFile('#restore-file', '{"version":9,"subscription":null,"payments":[]}');
+  check(await page.visible('#restore-error'), 'A25 a backup from a newer version is refused');
+  check((await page.eval(`localStorage.getItem('ampwatch.v1')`)) === before,
+    'A25 the refused newer-version file changed nothing');
+
+  // A24: a good file restores, even from edit mode, and ends edit mode.
+  const other = JSON.parse(backup);
+  other.subscription.provider = 'Restored generator';
+  other.subscription.amps = 3;
+  await page.click('#edit-btn');
+  check(await page.visible('#cancel-edit-btn'), 'edit mode is open before the restore');
+  await page.dropFile('#restore-file', JSON.stringify(other));
+  check(!(await page.visible('#restore-error')), 'A24 a good file shows no error');
+  check((await page.text('#sum-provider')) === 'Restored generator', 'A24 restored values are shown');
+  check((await page.text('#sum-amps')).startsWith('3'), 'A24 restored amps are shown');
+  check(!(await page.visible('#cancel-edit-btn')), 'A24 restoring ends edit mode');
+  check(!(await page.visible('#setup-form')), 'A24 the setup form is closed after a restore');
+  check(await page.noSidewaysScroll(), 'no sideways scroll on the data card');
+
+  // A3 + A24: the restored data really is saved, not just drawn.
+  await page.reload();
+  check((await page.text('#sum-provider')) === 'Restored generator', 'A24 restored data survives a reload');
+
+  // A24: cancelling the confirm keeps what is already there.
+  const restored = await page.eval(`localStorage.getItem('ampwatch.v1')`);
+  const third = JSON.parse(backup);
+  third.subscription.provider = 'Not wanted';
+  globalThis.__acceptDialog = false;
+  await page.dropFile('#restore-file', JSON.stringify(third));
+  globalThis.__acceptDialog = true;
+  check((await page.eval(`localStorage.getItem('ampwatch.v1')`)) === restored,
+    'A24 cancelling the restore keeps the current data');
+  check((await page.text('#sum-provider')) === 'Restored generator', 'A24 cancel leaves the page as it was');
+
+  // A23: the download really produces a file, named with today's date.
+  const named = await page.eval(`(() => {
+    let name = null;
+    const realClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { name = this.download; };
+    document.getElementById('download-btn').click();
+    HTMLAnchorElement.prototype.click = realClick;
+    return name;
+  })()`);
+  check(/^ampwatch-backup-\d{4}-\d{2}-\d{2}\.json$/.test(named || ''),
+    'A23 download is offered as a dated .json file');
+
+  // ---- R10: one combined total, at a rate the user types (A29-A32) ----
+
+  // Two currencies in the history, which is the whole reason R10 exists.
+  await fillSetup(page, { provider: 'Test generator', amps: '10', pricePerAmp: '12', currency: 'USD', billingDay: '15' });
+  await page.click('#save-btn');
+  await page.click('#pay-btn');
+  await page.click('#edit-btn');
+  await page.fill('#currency', 'LBP');
+  await page.fill('#pricePerAmp', '890000');
+  await page.click('#save-btn');
+  await page.fill('#payMonth', (await page.eval(`document.querySelectorAll('#payMonth option')[0].value`)));
+  await page.click('#pay-btn');
+
+  // A31: with no rate there is no combined figure at all.
+  check(!(await page.visible('#totals-combined')), 'A31 no combined figure before a rate is set');
+  const linesBefore = await page.text('#totals-overall');
+  check(linesBefore.includes('USD') && linesBefore.includes('LBP'), 'A17 both currencies listed on their own');
+
+  // A32: text and 0 are refused, and nothing appears.
+  await page.fill('#rate', 'abc');
+  await page.click('#rate-btn');
+  check(await page.visible('#rate-error'), 'A32 text is refused with an error');
+  check((await page.text('#rate-error')).includes('Exchange rate'), 'A32 the error names the field');
+  check(!(await page.visible('#totals-combined')), 'A32 a refused rate shows no combined figure');
+  await page.fill('#rate', '0');
+  await page.click('#rate-btn');
+  check(await page.visible('#rate-error'), 'A32 zero is refused');
+  check(!(await page.visible('#totals-combined')), 'A32 zero shows no combined figure');
+
+  // A30: a real rate produces one combined figure, labelled with the rate.
+  await page.fill('#rate', '89000');
+  await page.click('#rate-btn');
+  check(!(await page.visible('#rate-error')), 'A29 a valid rate clears the error');
+  check(await page.visible('#totals-combined'), 'A30 a combined figure appears');
+  check((await page.text('#totals-combined-label')).includes('89,000'), 'A30 the label names the rate used');
+  check((await page.text('#totals-combined-value')).includes('USD'), 'A30 the combined figure is in USD');
+  check((await page.text('#totals-overall')) === linesBefore, 'A31 the per-currency lines are unchanged');
+  check(await page.noSidewaysScroll(), 'no sideways scroll with the rate form');
+
+  // A29: it is saved, not just drawn.
+  await page.reload();
+  check(await page.visible('#totals-combined'), 'A29 the rate survives a reload');
+  check((await page.value('#rate')) === '89000', 'A29 the box shows the saved rate after a reload');
+
+  // A29: clearing it puts everything back exactly as it was.
+  await page.click('#clear-rate-btn');
+  check(!(await page.visible('#totals-combined')), 'A29 clearing the rate removes the combined figure');
+  check((await page.value('#rate')) === '', 'A29 the box is empty after clearing');
+  check((await page.text('#totals-overall')) === linesBefore, 'A31 the per-currency lines are still unchanged');
+  await page.reload();
+  check(!(await page.visible('#totals-combined')), 'A29 the cleared rate stays cleared after a reload');
+
+  await page.eval(`localStorage.removeItem('ampwatch.v1')`);
+  await page.reload();
+
+  // ---- R9: works without a connection (A26, A27, A28) ----
+
+  await fillSetup(page, { provider: 'Test generator', amps: '5', pricePerAmp: '12', currency: 'USD', billingDay: '15' });
+  await page.click('#save-btn');
+
+  const controlled = await page.waitForServiceWorker();
+  check(controlled, 'A26 the service worker takes control of the page');
+
+  if (controlled) {
+    try {
+      // A26: pull the network out from under it and load again.
+      await page.setOffline(true);
+      await page.reload();
+      check(await page.visible('#summary'), 'A26 the app still opens with no connection');
+      check((await page.text('#sum-provider')) === 'Test generator', 'A26 saved data is there offline');
+      check((await page.text('#sum-bill')) === '60.00 USD', 'A26 the bill is still calculated offline');
+      check(await page.noSidewaysScroll(), 'no sideways scroll offline');
+
+      // A26: the app has to keep working offline, not just render.
+      await page.click('#pay-btn');
+      check((await page.text('#payment-list')).includes('USD'), 'A26 a payment can be recorded offline');
+    } finally {
+      // Never leave later viewports running offline.
+      await page.setOffline(false);
+    }
+    await page.reload();
+    check(await page.visible('#summary'), 'A26 back online, the app still works');
+
+    // A28: nothing from another site ever enters the cache.
+    const cached = await page.eval(`(async () => {
+      const names = await caches.keys();
+      const out = [];
+      for (const n of names) {
+        const keys = await (await caches.open(n)).keys();
+        for (const r of keys) out.push(new URL(r.url).origin);
+      }
+      return out;
+    })()`);
+    check(Array.isArray(cached) && cached.length > 0, 'A28 the cache has the app files in it');
+    check((cached || []).every((o) => o === new URL(page.appUrl).origin),
+      'A28 every cached file comes from this app, none from another site');
+  }
+
+  await page.eval(`localStorage.removeItem('ampwatch.v1')`);
+  await page.reload();
 }

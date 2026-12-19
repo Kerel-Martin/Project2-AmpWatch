@@ -48,7 +48,10 @@
     $('save-btn').textContent = editing ? 'Save changes' : 'Save subscription';
     $('pay').hidden = !sub || editing;
     $('payments').hidden = !sub || editing;
-    $('data').hidden = !AW.hasData(state);
+    // R8 (A24): the card stays visible so Restore is reachable with no data;
+    // only the controls that need data are hidden.
+    $('download-btn').hidden = !AW.hasData(state);
+    $('delete-all-btn').hidden = !AW.hasData(state);
     if (!sub) return;
 
     $('sum-provider').textContent = sub.provider;
@@ -198,6 +201,48 @@
     $('totals-year-label').textContent = 'Paid for ' + totals.year + ' bills';
     fillLines($('totals-year'), AW.totalLines(totals.thisYear, totals.overall));
     fillLines($('totals-overall'), lines);
+
+    // R10 (A30, A31): combinedTotals returns null when no rate is set, so
+    // there is simply nothing to show and A17's lines are untouched.
+    var combined = AW.combinedTotals(state.payments, today().y, state.rate);
+    $('totals-combined').hidden = !combined;
+    if (combined) {
+      $('totals-combined-label').textContent = AW.combinedLabel(combined.rate);
+      $('totals-combined-value').textContent =
+        AW.formatMoney(combined.overall, 'USD') + ' overall';
+    }
+    // Keep the box in step with what is saved, without fighting the user.
+    if (document.activeElement !== $('rate')) {
+      $('rate').value = state.rate === null ? '' : String(state.rate);
+    }
+  }
+
+  // R10 (A29, A32): an empty box clears the rate; anything that is not a
+  // number greater than 0 is refused and nothing is saved.
+  function onRateSubmit(ev) {
+    if (ev) ev.preventDefault();
+    var result = AW.validateRate($('rate').value);
+    var err = $('rate-error');
+    if (!result.ok) {
+      err.textContent = result.error;
+      err.hidden = false;
+      $('rate').setAttribute('aria-invalid', 'true');
+      return;
+    }
+    err.hidden = true;
+    $('rate').removeAttribute('aria-invalid');
+    state = AW.setRate(state, result.value);
+    save();
+    render();
+    $('pay-status').textContent = '';
+    $('pay-status').textContent = result.value === null
+      ? 'Exchange rate cleared.'
+      : 'Exchange rate saved.';
+  }
+
+  function clearRate() {
+    $('rate').value = '';
+    onRateSubmit(null);
   }
 
   function fillLines(el, lines) {
@@ -309,11 +354,66 @@
   }
 
   // Leave edit mode and clear the setup form, its errors and messages.
+  // ---------- R8: backup and restore ----------
+
+  // A23: build the file in the browser and hand it to the download manager.
+  // Blob + object URL, never a data: URL (several browsers refuse those as
+  // downloads) and never a network call, so A19 is untouched.
+  function downloadBackup() {
+    if (!AW.hasData(state)) return;
+    var text = AW.serializeBackup(state);
+    var url = window.URL.createObjectURL(new window.Blob([text], { type: 'application/json' }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = AW.backupFileName(today());
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 0);
+    $('app-status').textContent = '';
+    $('app-status').textContent = 'Backup downloaded.';
+  }
+
+  function showRestoreError(message) {
+    var el = $('restore-error');
+    el.textContent = message;
+    el.hidden = false;
+    $('app-status').textContent = '';
+    $('app-status').textContent = message;
+  }
+
+  // A24, A25: read the file locally, decide with parseBackup, and only then
+  // touch localStorage. A bad file leaves everything exactly as it was.
+  function onRestoreFile(ev) {
+    var input = ev.target;
+    var file = input.files && input.files[0];
+    if (!file) return;
+    $('restore-error').hidden = true;
+    file.text().then(function (text) {
+      var result = AW.parseBackup(text);
+      if (!result.ok) {
+        showRestoreError(result.error);
+        return;
+      }
+      if (!window.confirm(AW.restoreMessage(state, result.state))) return;
+      state = result.state;
+      save();
+      resetPage();          // also ends edit mode and clears the setup form
+      $('app-status').textContent = '';
+      $('app-status').textContent = 'Data restored.';
+    })['catch'](function () {
+      showRestoreError('Could not read this file.');
+    })['finally'](function () {
+      input.value = '';     // so picking the same file again still fires change
+    });
+  }
+
   function resetPage() {
     editing = false;
     resetPayForm = true;
     $('setup-form').reset();
     showErrors({});
+    $('restore-error').hidden = true;
     $('setup-status').textContent = '';
     render();
   }
@@ -334,6 +434,18 @@
   $('pay-form').addEventListener('submit', onPaySubmit);
   $('payment-list').addEventListener('click', onPaymentListClick);
   $('delete-all-btn').addEventListener('click', deleteAll);
+  $('download-btn').addEventListener('click', downloadBackup);
+  $('restore-file').addEventListener('change', onRestoreFile);
+  $('rate-form').addEventListener('submit', onRateSubmit);
+  $('clear-rate-btn').addEventListener('click', clearRate);
+
+  // R9 (A26, A27): open without a connection. Relative path so the scope is
+  // right both at / locally and at /Project2-AmpWatch/ on GitHub Pages.
+  // Guarded for file://, where registration throws, and the rejection is
+  // swallowed so a failure can never log a console error.
+  if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+    navigator.serviceWorker.register('./sw.js')['catch'](function () {});
+  }
   window.addEventListener('storage', onStorage);
   // A tab left open past midnight shows the new day when it comes back.
   document.addEventListener('visibilitychange', function () {

@@ -3,11 +3,18 @@
 <head>
   <meta charset="utf-8">
   <!-- A19: only this page's own files load; nothing can be sent anywhere. -->
+  <!-- worker-src and manifest-src are both already covered by default-src
+       'self'; they are spelled out so no browser fallback quirk can bite.
+       connect-src stays 'none': a meta CSP is not inherited by the service
+       worker's own scope, so it never blocks the worker's caching (R9). -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+        content="default-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AmpWatch: Generator Bill Tracker</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="icons/icon.svg">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#b4532a">
+  <meta name="description" content="Track your generator subscription: the monthly bill, when it is due and which months you paid.">
   <link rel="stylesheet" href="css/style.css">
   <script src="js/logic.js" defer></script>
   <script src="js/app.js" defer></script>
@@ -121,17 +128,42 @@
       <dl id="payment-totals" class="facts totals" hidden>
         <div><dt id="totals-year-label">Paid for this year's bills</dt><dd id="totals-year"></dd></div>
         <div><dt>Paid overall</dt><dd id="totals-overall"></dd></div>
+        <!-- R10 (A30, A31): only ever filled in when the user has typed a
+             rate. With no rate there is nothing here and the per-currency
+             lines above are exactly what A17 asks for. -->
+        <div id="totals-combined" class="totals-combined" hidden>
+          <dt id="totals-combined-label"></dt><dd id="totals-combined-value"></dd>
+        </div>
       </dl>
+
+      <!-- R10 (A29): no rate can be fetched (A19), so the user types their
+           own. It is optional and lives only on this device. -->
+      <form id="rate-form" class="rate-form" novalidate>
+        <label for="rate">Exchange rate (LBP per 1 USD), optional</label>
+        <input id="rate" name="rate" type="text" inputmode="decimal"
+               autocomplete="off" placeholder="89000" aria-describedby="rate-error">
+        <p id="rate-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" id="rate-btn" class="btn">Save rate</button>
+          <button type="button" id="clear-rate-btn" class="btn">Clear rate</button>
+        </div>
+      </form>
       <p id="payments-empty" class="muted">No payments yet.</p>
       <ul id="payment-list" class="pay-list"></ul>
     </section>
 
     <!-- R6: privacy and reset -->
-    <section id="data" class="card" aria-labelledby="data-title" hidden>
+    <section id="data" class="card" aria-labelledby="data-title">
       <h2 id="data-title">Your data</h2>
       <p class="muted">Saved only in this browser. Nothing is sent over the internet.</p>
+      <!-- R8 (A23-A25): the file is made and read here in the browser. There is
+           no upload: no fetch, no form post, so A19 still holds. -->
+      <p id="restore-error" class="error" role="alert" hidden></p>
       <div class="actions data-actions">
-        <button type="button" id="delete-all-btn" class="btn btn-danger">Delete all data</button>
+        <button type="button" id="download-btn" class="btn" hidden>Download my data</button>
+        <input id="restore-file" type="file" accept="application/json,.json" class="visually-hidden">
+        <label class="btn" for="restore-file">Restore from a file</label>
+        <button type="button" id="delete-all-btn" class="btn btn-danger" hidden>Delete all data</button>
       </div>
     </section>
   </main>

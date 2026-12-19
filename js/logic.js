@@ -193,7 +193,32 @@
   // ---------- state ----------
 
   function createEmptyState() {
-    return { version: 1, subscription: null, payments: [] };
+    return { version: 1, subscription: null, payments: [], rate: null };
+  }
+
+  // R10: every function that returns a new state goes through here, so a new
+  // field can never be silently dropped by one of them. version stays 1 on
+  // purpose: parseState wipes anything else, so bumping it would delete the
+  // data of everyone who already uses the app.
+  function nextState(state, changes) {
+    var base = isObject(state) ? state : createEmptyState();
+    var out = {
+      version: 1,
+      subscription: base.subscription === undefined ? null : base.subscription,
+      payments: Array.isArray(base.payments) ? base.payments : [],
+      rate: isValidRate(base.rate) ? base.rate : null,
+    };
+    if (isObject(changes)) {
+      if ('subscription' in changes) out.subscription = changes.subscription;
+      if ('payments' in changes) out.payments = changes.payments;
+      if ('rate' in changes) out.rate = isValidRate(changes.rate) ? changes.rate : null;
+    }
+    return out;
+  }
+
+  // A29, A32: a usable rate is a finite number greater than 0.
+  function isValidRate(x) {
+    return typeof x === 'number' && isFinite(x) && x > 0;
   }
 
   // Validate raw form values. Returns { ok, value, errors } where errors maps
@@ -237,8 +262,7 @@
   // currency (A4); createdOn is set only the first time.
   function saveSubscription(state, value, today) {
     var old = state && state.subscription;
-    return {
-      version: 1,
+    return nextState(state, {
       subscription: {
         provider: value.provider,
         amps: value.amps,
@@ -249,7 +273,7 @@
         updatedOn: { y: today.y, m: today.m, d: today.d },
       },
       payments: (state && Array.isArray(state.payments) ? state.payments : []).slice(),
-    };
+    });
   }
 
   function isValidPayment(p) {
@@ -265,7 +289,7 @@
       currency: s.currency, billingDay: String(s.billingDay),
     });
     return check.ok && typeof s.amps === 'number' && typeof s.pricePerAmp === 'number' &&
-      isValidDate(s.createdOn);
+      typeof s.billingDay === 'number' && isValidDate(s.createdOn);
   }
 
   // Read the stored string. Never throws: missing or corrupted data gives an
@@ -280,11 +304,127 @@
     var state = createEmptyState();
     state.subscription = data.subscription;
     state.payments = data.subscription ? payments : [];
+    // A29, A31: a missing or bad rate is simply "no rate". It must never send
+    // us down the empty-state path, or saved data from before R10 would be
+    // wiped on first load.
+    state.rate = isValidRate(data.rate) ? data.rate : null;
     return state;
   }
 
   function serializeState(state) {
     return JSON.stringify(state);
+  }
+
+  // ---------- R8: backup and restore ----------
+
+  // A25: decide yes or no about a backup file BEFORE anything is written.
+  // parseState is deliberately forgiving (a wrong shape becomes an empty
+  // state, bad payments are dropped) because A3 wants a corrupt localStorage
+  // to start empty instead of crashing. That is exactly wrong for a restore:
+  // it would "restore" a corrupt file as an empty app over good data. So this
+  // is strict, and parseState is reused only to normalise once the answer is
+  // yes. Returns { ok, state, error }.
+  function parseBackup(text) {
+    if (typeof text !== 'string' || text.trim() === '') {
+      return { ok: false, state: null, error: 'This file is empty.' };
+    }
+    var data;
+    try { data = JSON.parse(text); }
+    catch (e) { return { ok: false, state: null, error: 'This file is not a backup (it is not JSON).' }; }
+
+    var notOurs = { ok: false, state: null, error: 'This file is not an AmpWatch backup.' };
+    if (!isObject(data)) return notOurs;
+    if (data.version !== 1) {
+      if (isWholeNumber(data.version) && data.version > 1) {
+        return { ok: false, state: null, error: 'This backup was made by a newer version of AmpWatch.' };
+      }
+      return notOurs;
+    }
+
+    var sub = data.subscription === undefined ? null : data.subscription;
+    if (sub !== null && !isValidSubscription(sub)) {
+      return { ok: false, state: null, error: 'The subscription in this file is not valid.' };
+    }
+
+    var payments = data.payments === undefined ? [] : data.payments;
+    if (!Array.isArray(payments)) {
+      return { ok: false, state: null, error: 'The payments in this file are not valid.' };
+    }
+    // Reject the file rather than quietly dropping entries: a restore that
+    // loses payments without saying so is worse than refusing the file.
+    for (var i = 0; i < payments.length; i++) {
+      if (!isValidPayment(payments[i])) {
+        return { ok: false, state: null, error: 'The payments in this file are not valid.' };
+      }
+    }
+    // Object.create(null): a bare {} inherits Object.prototype, so an id of
+    // "toString" or "__proto__" would look like a duplicate of nothing.
+    var seenMonth = Object.create(null), seenId = Object.create(null);
+    for (var j = 0; j < payments.length; j++) {
+      var mk = monthKey(payments[j].month);
+      if (seenMonth[mk]) {
+        return { ok: false, state: null, error: 'This file pays the same month twice.' };
+      }
+      seenMonth[mk] = true;
+      if (seenId[payments[j].id]) {
+        return { ok: false, state: null, error: 'This file has two payments with the same id.' };
+      }
+      seenId[payments[j].id] = true;
+    }
+    if (sub === null && payments.length > 0) {
+      return { ok: false, state: null, error: 'This file has payments but no subscription.' };
+    }
+
+    // One door into the state shape. Unknown keys are ignored on purpose, so a
+    // backup from a later version still restores here.
+    if (data.rate !== undefined && data.rate !== null && !isValidRate(data.rate)) {
+      return { ok: false, state: null, error: 'The exchange rate in this file is not valid.' };
+    }
+
+    var clean = { version: 1, subscription: sub, payments: payments, rate: data.rate === undefined ? null : data.rate };
+    // isValidSubscription does not reject unknown fields, so a deeply nested
+    // one can still blow the stack in JSON.stringify here. This function
+    // promises to return a result, never to throw.
+    try {
+      return { ok: true, state: parseState(serializeState(clean)), error: null };
+    } catch (e) {
+      return { ok: false, state: null, error: 'This file is not an AmpWatch backup.' };
+    }
+  }
+
+  // A23: the exact text of the downloaded file. It lives here, not in app.js,
+  // so that what the user actually gets is under test (CLAUDE.md rule 2).
+  function serializeBackup(state) {
+    return JSON.stringify(nextState(state, {}), null, 2);
+  }
+
+  // A23: ampwatch-backup-2026-12-19.json
+  function backupFileName(today) {
+    if (!isValidDate(today)) return 'ampwatch-backup.json';
+    return 'ampwatch-backup-' + today.y + '-' + pad2(today.m + 1) + '-' + pad2(today.d) + '.json';
+  }
+
+  // A24: the confirm question, in the same voice as deleteAllMessage.
+  function countLabel(n, one, many) {
+    return n + ' ' + (n === 1 ? one : many);
+  }
+
+  function restoreMessage(currentState, incomingState) {
+    var cur = currentState && isObject(currentState) ? currentState : createEmptyState();
+    var inc = incomingState && isObject(incomingState) ? incomingState : createEmptyState();
+    var curPayments = Array.isArray(cur.payments) ? cur.payments.length : 0;
+    var incPayments = Array.isArray(inc.payments) ? inc.payments.length : 0;
+    var incWhat = inc.subscription
+      ? 'the subscription and ' + countLabel(incPayments, 'payment', 'payments')
+      : 'an empty app (no subscription, no payments)';
+    if (!hasData(cur)) {
+      return 'Restore ' + incWhat + ' from this file?';
+    }
+    var curWhat = cur.subscription
+      ? 'your subscription and ' + countLabel(curPayments, 'payment', 'payments')
+      : countLabel(curPayments, 'payment', 'payments');
+    return 'Replace ' + curWhat + ' with ' + incWhat +
+      ' from this file? This cannot be undone.';
   }
 
   // ---------- R4: mark a month as paid ----------
@@ -405,7 +545,7 @@
     return {
       ok: true,
       payment: payment,
-      state: { version: 1, subscription: state.subscription, payments: payments.concat([payment]) },
+      state: nextState(state, { payments: payments.concat([payment]) }),
     };
   }
 
@@ -414,7 +554,7 @@
     var payments = state && Array.isArray(state.payments) ? state.payments : [];
     var kept = payments.filter(function (p) { return p.id !== id; });
     if (kept.length === payments.length) return { ok: false, state: state };
-    return { ok: true, state: { version: 1, subscription: state.subscription || null, payments: kept } };
+    return { ok: true, state: nextState(state, { subscription: state.subscription || null, payments: kept }) };
   }
 
   // ---------- R5: payment history totals ----------
@@ -443,6 +583,40 @@
   }
 
   // A16: newest bill month first; then latest payment date; then id.
+  // ---------- R10: one combined total, at a rate the user types ----------
+
+  // A29, A32. An empty box is the "clear it" action, not an error.
+  function validateRate(raw) {
+    var text = String(raw == null ? '' : raw).trim();
+    if (text === '') return { ok: true, value: null, error: null };
+    var n = parseNumber(text);
+    if (isNaN(n) || !isFinite(n) || n <= 0) {
+      return { ok: false, value: null, error: 'Exchange rate must be a number greater than 0.' };
+    }
+    return { ok: true, value: n, error: null };
+  }
+
+  function setRate(state, rate) {
+    return nextState(state, { rate: isValidRate(rate) ? rate : null });
+  }
+
+  // A30, A31: with no rate this returns null, so there is simply nothing to
+  // draw. paymentTotals and totalLines are untouched, so the per-currency
+  // lines of A17 stay exactly as they were.
+  function combinedTotals(payments, year, rate) {
+    if (!isValidRate(rate)) return null;
+    var t = paymentTotals(payments, year);
+    var thisYear = roundMoney(t.thisYear.USD + t.thisYear.LBP / rate, 'USD');
+    var overall = roundMoney(t.overall.USD + t.overall.LBP / rate, 'USD');
+    if (!isFinite(thisYear) || !isFinite(overall)) return null;
+    return { year: t.year, thisYear: thisYear, overall: overall, rate: rate };
+  }
+
+  function combinedLabel(rate) {
+    if (!isValidRate(rate)) return '';
+    return 'Combined at your rate of 1 USD = ' + rate.toLocaleString('en-US') + ' LBP';
+  }
+
   function paymentsNewestFirst(payments) {
     return (Array.isArray(payments) ? payments : []).slice().sort(function (a, b) {
       return (monthIndex(b.month) - monthIndex(a.month)) ||
@@ -495,6 +669,10 @@
     saveSubscription: saveSubscription,
     parseState: parseState,
     serializeState: serializeState,
+    parseBackup: parseBackup,
+    serializeBackup: serializeBackup,
+    backupFileName: backupFileName,
+    restoreMessage: restoreMessage,
     monthKey: monthKey,
     parseMonthKey: parseMonthKey,
     paymentMonthChoices: paymentMonthChoices,
@@ -506,6 +684,12 @@
     paymentsNewestFirst: paymentsNewestFirst,
     paymentTotals: paymentTotals,
     totalLines: totalLines,
+    isValidRate: isValidRate,
+    validateRate: validateRate,
+    setRate: setRate,
+    combinedTotals: combinedTotals,
+    combinedLabel: combinedLabel,
+    nextState: nextState,
     hasData: hasData,
     deleteAllMessage: deleteAllMessage,
   };

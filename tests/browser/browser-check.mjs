@@ -95,6 +95,7 @@ function connect(wsUrl) {
 
 function makePage(cdp) {
   const page = {
+    appUrl: APP,
     async eval(expr) {
       const r = await cdp.send('Runtime.evaluate', {
         expression: expr, awaitPromise: true, returnByValue: true,
@@ -143,6 +144,36 @@ function makePage(cdp) {
     value(sel) {
       return page.eval(`(document.querySelector(${JSON.stringify(sel)}) || {}).value`);
     },
+    // R8 (A24, A25): drive the file input without a real file picker, by
+    // building a File in the page and firing the change event the user's
+    // pick would have fired.
+    async dropFile(sel, text, name = 'backup.json') {
+      await page.eval(`(() => {
+        const el = document.querySelector(${JSON.stringify(sel)});
+        if (!el) throw new Error('no element ' + ${JSON.stringify(sel)});
+        const file = new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, { type: 'application/json' });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        el.files = dt.files;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await sleep(200);
+    },
+    // R9 (A26): cut the network at the browser, the way losing power does.
+    async setOffline(offline) {
+      await cdp.send('Network.emulateNetworkConditions', {
+        offline, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+      });
+    },
+    // The worker only answers once it controls the page.
+    async waitForServiceWorker(ms = 5000) {
+      const until = Date.now() + ms;
+      while (Date.now() < until) {
+        if (await page.eval('!!navigator.serviceWorker.controller')) return true;
+        await sleep(150);
+      }
+      return false;
+    },
     noSidewaysScroll() {
       return page.eval('document.documentElement.scrollWidth <= window.innerWidth');
     },
@@ -167,7 +198,17 @@ async function main() {
   cdp.on((msg) => {
     if (msg.method === 'Network.requestWillBeSent') {
       const url = msg.params.request.url;
-      if (!url.startsWith(APP) && !url.startsWith('data:') && !url.startsWith('about:')) outside.push(url);
+      // R8 (A23): the Download button makes a blob: URL from the page's own
+      // data. It is same-origin by construction and never goes to a server,
+      // so it is not an outside request - but prove the origin, don't assume.
+      // Parse it, don't prefix-match: "blob:http://127.0.0.1:8765@evil.com/x"
+      // starts with the app origin but its real origin is evil.com.
+      let sameOriginBlob = false;
+      if (url.startsWith('blob:')) {
+        try { sameOriginBlob = new URL(url.slice('blob:'.length)).origin === new URL(APP).origin; }
+        catch { sameOriginBlob = false; }
+      }
+      if (!url.startsWith(APP) && !url.startsWith('data:') && !url.startsWith('about:') && !sameOriginBlob) outside.push(url);
     }
     if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description || 'exception');
     if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {

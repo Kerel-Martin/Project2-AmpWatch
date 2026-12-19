@@ -19,25 +19,47 @@ Team AmpWatch (CCE 395 / MTE 395, Project 2): Kerel Martin Fahim, Cynthia Ziadeh
 3. Get a warning if last bill's due date passed and it is not marked as paid.
 4. Mark a month as paid (amount defaults to the bill; a month can only be paid once).
 5. See the payment history, the total for this year and the total overall.
+6. See an estimate of what the generator costs for a whole year at today's
+   price (`monthly bill × 12`).
+7. Download a backup of your data, and restore it on another phone or browser.
+   The file is made and read in your own browser; it is never uploaded.
+8. Use it with no connection, and add it to your phone's home screen.
+9. Optionally type today's LBP-per-USD rate to see one combined total. The app
+   never fetches a rate: with no rate typed, USD and LBP stay on their own
+   lines.
 
 No login and no server. Everything is saved only in your own browser
 (`localStorage`), and nothing is sent anywhere. Do not enter real names or
 phone numbers; a nickname is enough.
+
+### Using it offline, and on your phone
+
+Open the app once with a connection, and after that it works without one: the
+page keeps a copy of its own files on the device. On a phone, your browser's
+menu offers "Add to Home screen" (or "Install app"), which opens AmpWatch with
+its own icon like any other app.
+
+Honest limitation: the very first visit needs a connection, because there is
+nothing saved on the device yet.
 
 ## Run it on your computer
 
 ```bash
 git clone https://github.com/Kerel-Martin/Project2-AmpWatch.git
 cd Project2-AmpWatch
-npm start          # or: python -m http.server 8765
+npm start          # or: python3 -m http.server 8765
 ```
 
-Then open http://127.0.0.1:8765. Opening `index.html` directly also works.
+Then open http://127.0.0.1:8765. Opening `index.html` directly also works,
+except that the offline support needs `http://`, not `file://`.
+
+If `npm start` says `python: command not found`, your system only has
+`python3`: run `python3 -m http.server 8765 --bind 127.0.0.1` instead.
 
 ## Tests
 
 ```bash
-npm test               # 143 unit tests, one or more per acceptance criterion in SPEC.md
+npm test               # 198 unit tests, one or more per acceptance criterion in SPEC.md
 npm run test:browser   # end-to-end check in headless Chrome (run npm start first)
 ```
 
@@ -56,6 +78,7 @@ screenshots.
 | `AI_USE.md` | How we used AI to build this |
 | `.claude/agents/` | Our 3 Claude Code agents: architect, tester, reviewer |
 | `index.html`, `css/`, `js/` | The app |
+| `sw.js`, `manifest.json`, `icons/` | Offline support and adding it to a home screen |
 | `tests/` | Unit tests and the browser check |
 
 ## Our AI team
