@@ -2091,6 +2091,51 @@ describe('R9 Works without a connection', () => {
     assert.match(sw, /clients\.claim/);
   });
 
+  test('test_A26_respondWith_is_never_given_a_non_response', () => {
+    // Given the fetch handler's offline path
+    const sw = swSource();
+    // caches.match resolves with undefined on a miss, and respondWith throws
+    // on a non-Response: that would replace the app with the browser's error
+    // page and log an error, in exactly the case A26 exists to cover.
+    assert.match(sw, /hit \|\| Response\.error\(\)/,
+      'the offline path can still resolve respondWith with undefined');
+  });
+
+  test('test_A26_the_cache_write_cannot_log_an_unhandled_rejection', () => {
+    // Given the fetch handler stores a copy of what it serves
+    const sw = swSource();
+    // Then the write is kept alive past the response and its failure is
+    // swallowed: a full quota must not surface as a console error, and the
+    // worker must not be killed mid-write
+    assert.match(sw, /event\.waitUntil\(\s*\n?\s*caches\.open\(CACHE\)/,
+      'the cache write is not inside event.waitUntil');
+    const put = sw.slice(sw.indexOf('cache.put'));
+    assert.match(put.slice(0, 200), /catch\(function \(\) \{\}\)/,
+      'the cache write has no catch');
+  });
+
+  test('test_A26_a_redirected_response_is_not_cached_or_returned', () => {
+    // Given returning a redirected response from respondWith throws for a
+    // navigation, and caching one is no use
+    assert.match(swSource(), /!response\.redirected/);
+  });
+
+  test('test_A29_a_saved_rate_comes_back_in_a_form_that_still_validates', () => {
+    // Given rates that String() would turn into exponent notation
+    for (const rate of [1e21, 1e30, 89000, 0.0001, 1.5]) {
+      // When the box is refilled from the saved state
+      const shown = AW.rateInputValue(rate);
+      // Then it is plain digits, and pressing Save again is accepted
+      assert.ok(!/e/i.test(shown), `rateInputValue(${rate}) gave "${shown}"`);
+      const again = AW.validateRate(shown);
+      assert.equal(again.ok, true, `"${shown}" should still validate`);
+      assert.equal(again.value, rate);
+    }
+    // And no rate shows an empty box
+    assert.equal(AW.rateInputValue(null), '');
+    assert.equal(AW.rateInputValue(0), '');
+  });
+
   test('test_A27_manifest_is_valid_and_installable', () => {
     // Given manifest.json
     const manifest = JSON.parse(readAppFile('manifest.json'));

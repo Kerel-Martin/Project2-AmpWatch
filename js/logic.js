@@ -582,7 +582,6 @@
     return lines;
   }
 
-  // A16: newest bill month first; then latest payment date; then id.
   // ---------- R10: one combined total, at a rate the user types ----------
 
   // A29, A32. An empty box is the "clear it" action, not an error.
@@ -606,10 +605,18 @@
   function combinedTotals(payments, year, rate) {
     if (!isValidRate(rate)) return null;
     var t = paymentTotals(payments, year);
-    var thisYear = roundMoney(t.thisYear.USD + t.thisYear.LBP / rate, 'USD');
+    // A30 asks for one combined figure, so only the overall total is worked
+    // out: a per-year one would be computed and thrown away.
     var overall = roundMoney(t.overall.USD + t.overall.LBP / rate, 'USD');
-    if (!isFinite(thisYear) || !isFinite(overall)) return null;
-    return { year: t.year, thisYear: thisYear, overall: overall, rate: rate };
+    if (!isFinite(overall)) return null;
+    return { overall: overall, rate: rate };
+  }
+
+  // A29: 1e21 and up stringify as "1e+21", which validateRate then refuses,
+  // so pressing Save on an untouched box would error. Always plain digits.
+  function rateInputValue(rate) {
+    if (!isValidRate(rate)) return '';
+    return rate.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 });
   }
 
   function combinedLabel(rate) {
@@ -617,6 +624,7 @@
     return 'Combined at your rate of 1 USD = ' + rate.toLocaleString('en-US') + ' LBP';
   }
 
+  // A16: newest bill month first; then latest payment date; then id.
   function paymentsNewestFirst(payments) {
     return (Array.isArray(payments) ? payments : []).slice().sort(function (a, b) {
       return (monthIndex(b.month) - monthIndex(a.month)) ||
@@ -684,12 +692,11 @@
     paymentsNewestFirst: paymentsNewestFirst,
     paymentTotals: paymentTotals,
     totalLines: totalLines,
-    isValidRate: isValidRate,
     validateRate: validateRate,
     setRate: setRate,
     combinedTotals: combinedTotals,
     combinedLabel: combinedLabel,
-    nextState: nextState,
+    rateInputValue: rateInputValue,
     hasData: hasData,
     deleteAllMessage: deleteAllMessage,
   };

@@ -213,7 +213,7 @@
     }
     // Keep the box in step with what is saved, without fighting the user.
     if (document.activeElement !== $('rate')) {
-      $('rate').value = state.rate === null ? '' : String(state.rate);
+      $('rate').value = AW.rateInputValue(state.rate);
     }
   }
 
