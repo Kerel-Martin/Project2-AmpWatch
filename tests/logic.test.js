@@ -910,24 +910,36 @@ describe('R4 Mark a month as paid', () => {
   });
 
   test('test_A12_default_falls_back_when_next_months_are_prepaid', () => {
-    // Given December 2026, January and February 2027 already paid (next bill is March 2027, outside range)
+    // A41 changed this: the default used to fall back to November 2026 (an
+    // older month the user did not pick). Now the next bill's month is always
+    // a choice, so it is the default even when it lies beyond 2 months ahead.
+    // Given December 2026, January and February 2027 already paid (next bill is March 2027, outside the normal range)
     const paid = [paidMonth(2026, 11), paidMonth(2027, 0), paidMonth(2027, 1)];
     const state = savedState(paid);
     // When the default month is chosen
     const d = AW.defaultPaymentMonth(TODAY, state.subscription, paid);
-    // Then the latest choice before it: November 2026
-    assert.deepEqual(d, { y: 2026, m: 10 });
+    // Then it is the next bill's month, March 2027
+    assert.deepEqual(d, { y: 2027, m: 2 });
+    // And validatePayment accepts that month
+    const v = AW.validatePayment({ month: '2027-03', amount: '60' }, state.subscription, paid, TODAY);
+    assert.equal(v.ok, true, JSON.stringify(v.errors));
   });
 
   test('test_A12_default_is_null_when_every_month_is_paid_or_no_subscription', () => {
+    // A41 changed this: with a subscription the default is never null any
+    // more, because the next bill's month is always offered. Without a
+    // subscription nothing changed.
     // Given every month from December 2025 to February 2027 is paid
     const paid = AW.paymentMonthChoices(TODAY, []).map((mo) => paidMonth(mo.y, mo.m));
     const state = savedState(paid);
-    // When choices and default are computed / Then none
+    // When choices are computed without a subscription / Then none (unchanged)
     assert.deepEqual(AW.paymentMonthChoices(TODAY, paid), []);
-    assert.equal(AW.defaultPaymentMonth(TODAY, state.subscription, paid), null);
-    // And with no subscription the default is null
+    // When computed with the subscription / Then only the next bill's month, March 2027
+    assert.deepEqual(AW.paymentMonthChoices(TODAY, paid, state.subscription), [{ y: 2027, m: 2 }]);
+    assert.deepEqual(AW.defaultPaymentMonth(TODAY, state.subscription, paid), { y: 2027, m: 2 });
+    // And with no subscription the default is still null
     assert.equal(AW.defaultPaymentMonth(TODAY, null, []), null);
+    assert.equal(AW.defaultPaymentMonth(TODAY, null, paid), null);
   });
 
   test('test_A12_billing_day_31_on_30_april_defaults_to_april', () => {
@@ -2948,5 +2960,185 @@ describe('A3 a saved subscription survives the next page load', () => {
     // restoring a rate the box could not then save
     assert.equal(r.ok, false);
     assert.match(r.error, /exchange rate/i);
+  });
+});
+
+// ---------- R13 The rate converts what the user sees, R14 A page that does
+// not contradict itself. Logic is tested through js/logic.js; the page-level
+// criteria read index.html, css/style.css and js/app.js like R11/R12 do. ----------
+
+// The markup of the <section id="..."> up to its closing tag (sections are
+// not nested in index.html).
+function sectionHtml(html, id) {
+  const tag = openingTag(html, id);
+  assert.equal(tag.name, 'section', '#' + id + ' should be a <section>');
+  const end = html.indexOf('</section>', tag.start);
+  assert.ok(end > tag.start, '#' + id + ' should have a closing </section>');
+  return html.slice(tag.start, end);
+}
+
+describe('R13 The rate converts what the user sees', () => {
+  const USD_PAYMENT = { id: 'p-usd', month: { y: 2026, m: 10 }, amount: 120, currency: 'USD', paidOn: { y: 2026, m: 10, d: 5 } };
+  const LBP_PAYMENT = { id: 'p-lbp', month: { y: 2026, m: 9 }, amount: 8900000, currency: 'LBP', paidOn: { y: 2026, m: 9, d: 5 } };
+
+  test('test_A37_usd_bill_is_shown_in_whole_lbp_at_the_rate', () => {
+    // Given a USD subscription of 5 A x 12.37 USD = 61.85 USD and a rate of 89,500
+    const sub = savedState([], { pricePerAmp: '12.37' }).subscription;
+    // When the bill is converted
+    const c = AW.convertedBill(sub, 89500);
+    // Then it is in LBP, whole pounds: 61.85 x 89,500 = 5,535,575
+    assert.equal(c.currency, 'LBP');
+    assert.equal(c.amount, 5535575);
+    assert.equal(Number.isInteger(c.amount), true);
+    // And the text shows the amount and says it is at the user's rate
+    assert.match(c.text, /5,535,575 LBP/);
+    assert.match(c.text, /your rate/i);
+    assert.match(c.text, /1 USD = 89,500 LBP/);
+  });
+
+  test('test_A37_lbp_bill_is_shown_in_usd_with_2_decimals', () => {
+    // Given an LBP subscription: 5 A x 100,000 LBP = 500,000 LBP, rate 89,000
+    const sub = savedState([], { currency: 'LBP', pricePerAmp: '100000' }).subscription;
+    // When converted / Then 500,000 / 89,000 = 5.6179... -> 5.62 USD
+    const c = AW.convertedBill(sub, 89000);
+    assert.equal(c.currency, 'USD');
+    assert.equal(c.amount, 5.62);
+    assert.match(c.text, /5\.62 USD/);
+    assert.match(c.text, /1 USD = 89,000 LBP/);
+  });
+
+  test('test_A37_no_rate_or_bad_rate_or_no_subscription_shows_nothing', () => {
+    const sub = savedState([]).subscription;
+    // Given no rate / Then nothing extra
+    assert.equal(AW.convertedBill(sub, null), null);
+    assert.equal(AW.convertedBill(sub, undefined), null);
+    // Given an invalid rate (edge case: 0, negative, text, NaN) / Then nothing
+    for (const bad of [0, -5, '89000', 'abc', NaN, Infinity, {}]) {
+      assert.equal(AW.convertedBill(sub, bad), null, `rate ${String(bad)} should give null`);
+    }
+    // Given no subscription (edge case) / Then nothing
+    assert.equal(AW.convertedBill(null, 89000), null);
+  });
+
+  test('test_A37_a_conversion_that_overflows_is_nothing_not_zero', () => {
+    // Given a huge USD bill and a huge rate (edge case: overflow)
+    const sub = { provider: 'Test generator', amps: 1e10, pricePerAmp: 1e10, currency: 'USD', billingDay: 15 };
+    // When converted / Then null, never 0 or Infinity
+    assert.equal(AW.convertedBill(sub, 1e300), null);
+  });
+
+  test('test_A38_combined_total_is_also_given_in_lbp', () => {
+    // Given one USD payment of 120 and a rate of 89,000
+    const c = AW.combinedTotals([USD_PAYMENT], 2026, 89000);
+    // Then the total is 120 USD and 10,680,000 LBP
+    assert.equal(c.overall, 120);
+    assert.equal(c.overallLbp, 10680000);
+  });
+
+  test('test_A38_usd_and_lbp_mix_is_combined_in_both_currencies', () => {
+    // Given 120 USD and 8,900,000 LBP paid, rate 89,000
+    const c = AW.combinedTotals([USD_PAYMENT, LBP_PAYMENT], 2026, 89000);
+    // Then USD: 120 + 100 = 220; LBP: 10,680,000 + 8,900,000 = 19,580,000
+    assert.equal(c.overall, 220);
+    assert.equal(c.overallLbp, 19580000);
+    assert.equal(c.rate, 89000);
+  });
+
+  test('test_A38_lbp_overflow_hides_only_the_lbp_figure', () => {
+    // Given a USD payment and a rate so large the LBP figure overflows (edge case)
+    const big = Object.assign({}, USD_PAYMENT, { amount: 1e10 });
+    const c = AW.combinedTotals([big], 2026, 1e300);
+    // Then the LBP figure is null on its own, and the USD total stays
+    assert.ok(c, 'combined totals should still be returned');
+    assert.equal(c.overallLbp, null);
+    assert.equal(c.overall, 1e10);
+  });
+
+  test('test_A39_the_rate_box_is_in_the_subscription_card', () => {
+    // Given the page
+    const html = pageHtml();
+    // When the cards are read
+    const summary = sectionHtml(html, 'summary');
+    const payments = sectionHtml(html, 'payments');
+    // Then the rate form is inside #summary and not inside #payments
+    assert.match(summary, /\sid="rate-form"/, '#rate-form should be inside #summary');
+    assert.doesNotMatch(payments, /\sid="rate-form"/, '#rate-form should not be inside #payments');
+    // And the controls the script uses still exist, inside the summary card
+    for (const id of ['rate', 'rate-btn', 'clear-rate-btn', 'rate-error']) {
+      openingTag(html, id);
+      assert.match(summary, new RegExp('\\sid="' + id + '"'), '#' + id + ' should be inside #summary');
+    }
+    // And the form is not hidden by itself, so it shows whenever the card does
+    assert.equal(isHidden(html, 'rate-form'), false);
+    // And the converted bill has its place in the card, hidden until a rate is set
+    assert.match(summary, /\sid="sum-bill-converted"/);
+    assert.equal(isHidden(html, 'sum-bill-converted'), true);
+  });
+});
+
+describe('R14 A page that does not contradict itself', () => {
+  function paidMonth(y, m) {
+    return testPayment({ id: 'test-' + AW.monthKey({ y, m }), month: { y, m }, paidOn: { y: 2026, m: 11, d: 1 } });
+  }
+
+  test('test_A40_overdue_label_uses_the_warning_style', () => {
+    // Given the stylesheet and the script
+    const css = readAppFile('css/style.css');
+    const app = readAppFile('js/app.js');
+    // Then there is a warning rule for the late label
+    const rule = css.match(/\.due-label\.is-late\s*\{([^}]*)\}/);
+    assert.ok(rule, 'css should have a .due-label.is-late rule');
+    assert.match(rule[1], /var\(--warn/);
+    // And the script toggles it on #sum-days from the overdue check
+    assert.match(app, /\$\('sum-days'\)\.classList\.toggle\('is-late',\s*!!late\)/);
+  });
+
+  test('test_A41_next_bill_month_is_a_choice_when_a_year_is_prepaid', () => {
+    // Given billing day 15, today 7 December 2026, and every month from
+    // December 2026 to November 2027 paid early (edge case)
+    const paid = [];
+    for (let i = 0; i < 12; i++) {
+      const mo = AW.addMonths({ y: 2026, m: 11 }, i);
+      paid.push(paidMonth(mo.y, mo.m));
+    }
+    const state = savedState(paid);
+    // When the pay form opens
+    const next = AW.nextDue(TODAY, state.subscription, paid).month;
+    assert.deepEqual(next, { y: 2027, m: 11 });
+    const choices = AW.paymentMonthChoices(TODAY, paid, state.subscription);
+    // Then December 2027 is a choice and is the default
+    assert.ok(choices.some((c) => c.y === 2027 && c.m === 11), 'December 2027 should be a choice');
+    assert.deepEqual(AW.defaultPaymentMonth(TODAY, state.subscription, paid), { y: 2027, m: 11 });
+    // And paying it is accepted
+    const ok = AW.validatePayment({ month: '2027-12', amount: '60' }, state.subscription, paid, TODAY);
+    assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+    // And months beyond it are still refused
+    for (const month of ['2028-01', '2028-02']) {
+      const r = AW.validatePayment({ month, amount: '60' }, state.subscription, paid, TODAY);
+      assert.equal(r.ok, false, month + ' should be refused');
+      assert.equal(r.errors.month, 'Month must be one of the listed months.');
+    }
+  });
+
+  test('test_A42_the_data_explanation_is_one_paragraph', () => {
+    // Given the page / When the data section is read
+    const data = sectionHtml(pageHtml(), 'data');
+    // Then there is no separate .muted paragraph
+    assert.doesNotMatch(data, /<p\b[^>]*class="[^"]*\bmuted\b/, '#data should not have a separate .muted paragraph');
+    // And the only visible paragraph is #data-help (the restore error starts hidden)
+    const visible = (data.match(/<p\b[^>]*>/g) || []).filter((t) => !/\shidden(\s|=|>|$)/.test(t));
+    assert.equal(visible.length, 1, 'expected one visible paragraph, got: ' + visible.join(' '));
+    assert.match(visible[0], /\sid="data-help"/);
+    // And it still says the data stays in this browser
+    assert.match(textOf(pageHtml(), 'data-help'), /only in this browser/i);
+  });
+
+  test('test_A42_the_restore_label_matches_the_button_text_size', () => {
+    // Given the stylesheet / Then label.btn undoes the form-label size and margin
+    const css = readAppFile('css/style.css');
+    const rule = css.match(/label\.btn\s*\{([^}]*)\}/);
+    assert.ok(rule, 'css should have a label.btn rule');
+    assert.match(rule[1], /font-size:\s*inherit/);
+    assert.match(rule[1], /margin:\s*0/);
   });
 });

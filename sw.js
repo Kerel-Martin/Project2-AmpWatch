@@ -16,7 +16,7 @@
 // bump matters for the install path, where `addAll` re-fetches through the
 // HTTP cache (GitHub Pages sends max-age=600) and could otherwise re-precache
 // a just-changed file stale.
-var CACHE = 'ampwatch-v3';
+var CACHE = 'ampwatch-v4';
 
 var PRECACHE = [
   './',

@@ -66,6 +66,15 @@
     $('sum-year').textContent = year === null
       ? '' : 'About ' + AW.formatMoney(year, sub.currency) + ' per year at today\u2019s price';
     $('sum-year').hidden = year === null;
+    // R13 (A37): the bill in the other currency, only when a rate is saved.
+    var converted = AW.convertedBill(sub, state.rate);
+    $('sum-bill-converted').textContent = converted ? converted.text : '';
+    $('sum-bill-converted').hidden = !converted;
+    // R13 (A39): the rate box lives in this card. Keep it in step with what
+    // is saved, without fighting the user while they type.
+    if (document.activeElement !== $('rate')) {
+      $('rate').value = AW.rateInputValue(state.rate);
+    }
     $('sum-day').textContent = 'Day ' + sub.billingDay;
 
     // R3: next due date and overdue warning
@@ -75,6 +84,8 @@
     $('sum-days').textContent = AW.dueLabel(next.daysUntil);
     $('sum-days').classList.toggle('is-today', next.daysUntil === 0);
     var late = AW.overdue(now, sub, state.payments);
+    // R14 (A40): never the green "on track" look next to an overdue warning.
+    $('sum-days').classList.toggle('is-late', !!late);
     $('overdue-warning').hidden = !late;
     if (late) {
       $('overdue-warning').textContent = 'Overdue: the ' + AW.formatMonth(late.month) +
@@ -90,7 +101,7 @@
   function renderPayForm(now) {
     var sub = state.subscription;
     var select = $('payMonth');
-    var choices = AW.paymentMonthChoices(now, state.payments);
+    var choices = AW.paymentMonthChoices(now, state.payments, sub);
     var keep = resetPayForm ? null : select.value;
     var def = AW.defaultPaymentMonth(now, sub, state.payments);
 
@@ -208,12 +219,11 @@
     $('totals-combined').hidden = !combined;
     if (combined) {
       $('totals-combined-label').textContent = AW.combinedLabel(combined.rate);
+      // R13 (A38): the same total in USD and in LBP.
       $('totals-combined-value').textContent =
-        AW.formatMoney(combined.overall, 'USD') + ' overall';
-    }
-    // Keep the box in step with what is saved, without fighting the user.
-    if (document.activeElement !== $('rate')) {
-      $('rate').value = AW.rateInputValue(state.rate);
+        AW.formatMoney(combined.overall, 'USD') +
+        (combined.overallLbp === null ? '' : ' \u00b7 ' + AW.formatMoney(combined.overallLbp, 'LBP')) +
+        ' overall';
     }
   }
 
@@ -234,8 +244,8 @@
     state = AW.setRate(state, result.value);
     save();
     render();
-    $('pay-status').textContent = '';
-    $('pay-status').textContent = result.value === null
+    $('rate-status').textContent = '';
+    $('rate-status').textContent = result.value === null
       ? 'Exchange rate cleared.'
       : 'Exchange rate saved.';
   }

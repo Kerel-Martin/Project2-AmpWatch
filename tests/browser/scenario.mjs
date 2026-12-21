@@ -52,6 +52,20 @@ export async function scenario(page, check, size) {
   check((await page.text('#sum-year')) === 'About 720.00 USD per year at today\u2019s price',
     'A20 yearly cost is 12 x the bill, labelled as an estimate');
 
+  // ---- R13: the rate converts what the user sees (A37, A39) ----
+  // No payments yet: the rate box must already be there, in the summary card.
+  check(await page.visible('#rate-form'), 'A39 the rate box is shown before any payment exists');
+  check(await page.eval(`!!document.querySelector('#summary #rate-form')`), 'A39 the rate box is inside the subscription card');
+  check(!(await page.visible('#sum-bill-converted')), 'A37 with no rate nothing extra is shown');
+  await page.fill('#rate', '89000');
+  await page.click('#rate-btn');
+  check(await page.visible('#sum-bill-converted'), 'A37/A39 a saved rate shows the converted bill with no payments');
+  const convertedText = await page.text('#sum-bill-converted');
+  check(convertedText.includes('5,340,000 LBP'), `A37 60.00 USD at 89,000 shows 5,340,000 LBP (${convertedText})`);
+  check(convertedText.includes('89,000'), 'A37 the converted bill names the rate');
+  await page.click('#clear-rate-btn');
+  check(!(await page.visible('#sum-bill-converted')), 'A37 clearing the rate removes the converted bill');
+
   await page.reload();
   check((await page.text('#sum-provider')) === 'Test generator', 'A3 subscription still there after reload');
 
@@ -106,6 +120,11 @@ export async function scenario(page, check, size) {
   await page.reload();
   check(await page.visible('#overdue-warning'), 'A11 overdue warning shown for an unpaid past month');
   check((await page.text('#overdue-warning')).includes('not marked as paid'), 'A11 warning names the bill');
+  check(await page.eval(`document.getElementById('sum-days').classList.contains('is-late')`),
+    'A40 while overdue the next-due label has the warning class is-late');
+  check(await page.eval(`getComputedStyle(document.getElementById('sum-days')).color ===
+    getComputedStyle(document.getElementById('overdue-warning')).color`),
+    'A40 the late label uses the warning colour');
   check(await page.noSidewaysScroll(), 'no sideways scroll with the overdue warning');
   await page.screenshot(`${size}-5-overdue`);
 
@@ -263,6 +282,17 @@ export async function scenario(page, check, size) {
   await page.click('#save-btn');
   await page.click('#pay-btn');
   check(await page.visible('#download-btn'), 'A23 download button shown once there is data');
+  // R14 (A42): the restore label and the download button sit in one row and
+  // must look like the same kind of button.
+  const sizes = await page.eval(`(() => {
+    const a = getComputedStyle(document.getElementById('download-btn'));
+    const b = getComputedStyle(document.querySelector('label[for=restore-file]'));
+    return { ah: a.height, bh: b.height, af: a.fontSize, bf: b.fontSize };
+  })()`);
+  check(sizes.ah === sizes.bh, `A42 restore label and download button have the same height (${sizes.ah} / ${sizes.bh})`);
+  check(sizes.af === sizes.bf, `A42 restore label and download button have the same text size (${sizes.af} / ${sizes.bf})`);
+  check((await page.eval(`[...document.querySelectorAll('#data p')].filter(p => !p.hidden).length`)) === 1,
+    'A42 the data section explanation is one paragraph');
   const backup = await page.eval(`localStorage.getItem('ampwatch.v1')`);
   check(JSON.parse(backup).payments.length === 1, 'A23 backup carries the payment');
 
@@ -358,6 +388,10 @@ export async function scenario(page, check, size) {
   check(await page.visible('#totals-combined'), 'A30 a combined figure appears');
   check((await page.text('#totals-combined-label')).includes('89,000'), 'A30 the label names the rate used');
   check((await page.text('#totals-combined-value')).includes('USD'), 'A30 the combined figure is in USD');
+  const combinedValue = await page.text('#totals-combined-value');
+  check(combinedValue.includes('USD') && combinedValue.includes('LBP'),
+    `A38 the mixed-currency combined total is shown in USD and in LBP (${combinedValue})`);
+  check((await page.text('#sum-bill-converted')).includes('USD'), 'A37 an LBP bill is converted to USD');
   check((await page.text('#totals-overall')) === linesBefore, 'A31 the per-currency lines are unchanged');
   check(await page.noSidewaysScroll(), 'no sideways scroll with the rate form');
 

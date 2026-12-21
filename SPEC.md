@@ -169,6 +169,32 @@ pressed, and a user who is afraid of a button does not press it to find out.
 - **A36** The existing confirmation (A24) is unchanged, and cancelling still
   leaves the data exactly as it was.
 
+### R13 — The rate converts what the user sees
+
+Under R10 a saved rate did nothing visible until a payment existed (the
+combined figure lived inside the payment totals, hidden with no payments),
+and nothing was ever shown in LBP. A user who typed a rate saw no change and
+reported "the conversion to LBP isn't working". R10's A29-A32 still hold.
+
+- **A37** Given a saved subscription and a rate, the monthly bill also shows
+  its value in the other currency, labelled as being at the user's rate
+  (a USD bill in LBP, whole pounds; an LBP bill in USD, 2 decimals). With no
+  rate, nothing extra is shown.
+- **A38** Given a rate and at least one payment, the combined total of A30 is
+  shown in USD and in LBP.
+- **A39** The rate box is part of the subscription card, so it is there as
+  soon as a subscription exists, with or without payments.
+
+### R14 — A page that does not contradict itself
+
+- **A40** While a bill is overdue (A11), the next-due label uses the warning
+  style, not the "on track" style.
+- **A41** The month of the next bill (A10) is always a choice in the pay form,
+  even when it is more than 2 months ahead because later months were paid
+  early, so the default of A12 is never an older month the user did not pick.
+- **A42** The buttons in one row of the data section have the same height and
+  text size, and the section's explanation is one paragraph.
+
 ## Edge cases
 
 - 0 or negative amps, negative price, empty form, decimal billing day.
@@ -187,6 +213,9 @@ pressed, and a user who is afraid of a button does not press it to find out.
 - The data section's explanation must be there before any data exists, since
   someone restoring onto a new phone sees it first (R12).
 - Offline on the very first visit, before anything is cached (R9).
+- A rate saved before any payment exists; an LBP subscription with a rate; a
+  conversion so large it would overflow (shown as nothing, not as 0) (R13).
+- Every month for the next year paid early, then the pay form opens (R14).
 
 ## Out of scope (until real users ask)
 

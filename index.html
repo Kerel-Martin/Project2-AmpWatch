@@ -88,7 +88,8 @@
       <p id="overdue-warning" class="banner banner-warn" role="alert" hidden></p>
       <dl class="facts">
         <div class="fact-bill"><dt>Monthly bill</dt><dd id="sum-bill"></dd>
-          <dd id="sum-year" class="bill-year"></dd></div>
+          <dd id="sum-year" class="bill-year"></dd>
+          <dd id="sum-bill-converted" class="bill-year bill-converted" hidden></dd></div>
         <div class="fact-due"><dt>Next due date</dt><dd><span id="sum-next-due"></span>
           <span id="sum-days" class="due-label"></span></dd></div>
         <div><dt>Provider</dt><dd id="sum-provider"></dd></div>
@@ -96,6 +97,21 @@
         <div><dt>Price per amp</dt><dd id="sum-price"></dd></div>
         <div><dt>Billing day</dt><dd id="sum-day"></dd></div>
       </dl>
+
+      <!-- R10 (A29), R13 (A39): no rate can be fetched (A19), so the user
+           types their own. It lives in this card so it works before any
+           payment exists. Optional, and only on this device. -->
+      <form id="rate-form" class="rate-form" novalidate>
+        <label for="rate">Exchange rate (LBP per 1 USD), optional</label>
+        <input id="rate" name="rate" type="text" inputmode="decimal"
+               autocomplete="off" placeholder="89000" aria-describedby="rate-error">
+        <p id="rate-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" id="rate-btn" class="btn">Save rate</button>
+          <button type="button" id="clear-rate-btn" class="btn">Clear rate</button>
+        </div>
+      </form>
+      <p id="rate-status" class="sr-only" aria-live="polite"></p>
     </section>
 
     <!-- R4: mark a month as paid -->
@@ -140,28 +156,15 @@
 
       <p id="payments-empty" class="muted">No payments yet.</p>
       <ul id="payment-list" class="pay-list"></ul>
-
-      <!-- R10 (A29): no rate can be fetched (A19), so the user types their
-           own. It is optional and lives only on this device. -->
-      <form id="rate-form" class="rate-form" novalidate>
-        <label for="rate">Exchange rate (LBP per 1 USD), optional</label>
-        <input id="rate" name="rate" type="text" inputmode="decimal"
-               autocomplete="off" placeholder="89000" aria-describedby="rate-error">
-        <p id="rate-error" class="error" role="alert" hidden></p>
-        <div class="actions">
-          <button type="submit" id="rate-btn" class="btn">Save rate</button>
-          <button type="button" id="clear-rate-btn" class="btn">Clear rate</button>
-        </div>
-      </form>
     </section>
 
     <!-- R6: privacy and reset -->
     <section id="data" class="card" aria-labelledby="data-title">
       <h2 id="data-title">Your data</h2>
-      <p class="muted">Saved only in this browser. Nothing is sent over the internet.</p>
       <!-- R8 (A23-A25): the file is made and read here in the browser. There is
            no upload: no fetch, no form post, so A19 still holds. -->
-      <p id="data-help" class="hint">Download saves a copy of your data to this
+      <p id="data-help" class="data-help">Saved only in this browser: nothing is sent
+        over the internet. Download saves a copy of your data to this
         device. Restoring replaces the subscription and payments in this browser
         with the ones in a copy you saved before: you are asked to confirm first,
         and nothing changes until you do.</p>

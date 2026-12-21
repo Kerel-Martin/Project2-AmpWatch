@@ -173,6 +173,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
   white-space: nowrap;
 }
 .due-label.is-today { background: var(--warn-bg); color: var(--warn); }
+/* R14 (A40): next to an overdue warning the label is never "on track" green. */
+.due-label.is-late { background: var(--warn-bg); color: var(--warn); }
+/* R13 (A37): the bill at the user's rate, under the yearly estimate. */
+.facts .fact-bill dd.bill-converted { color: var(--ink); font-weight: 600; }
 
 .banner { border-radius: var(--radius-sm); padding: 12px 14px; margin: 0 0 16px; }
 .banner-error { background: var(--danger-bg); color: var(--danger); border-left: 4px solid var(--danger); }
@@ -215,7 +219,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .totals dd { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .total-line { display: block; }
 
-/* R10: the optional rate, kept visually secondary to the real totals. */
+/* R10, R13 (A39): the optional rate, in the subscription card under the
+   facts, kept visually secondary to the bill. */
 .rate-form { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .rate-form label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
 .rate-form input { width: 100%; box-sizing: border-box; }
@@ -230,6 +235,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .facts .totals-combined dd { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 
 .data-actions { margin-top: 14px; }
+/* R14 (A42): one paragraph, one size. */
+.data-help { color: var(--muted); margin: 0; font-size: 0.92rem; line-height: 1.45; }
 
 /* R8: the file input is hidden but still reachable by keyboard and by a
    screen reader; its <label class="btn"> is what the user sees and clicks.
@@ -252,6 +259,12 @@ label.btn {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  /* R14 (A42): undo the form-label rule (0.92rem, margin-bottom 6px) so it
+     matches the buttons next to it. */
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 600;
 }
 .visually-hidden:focus-visible + .btn,
 .visually-hidden:focus + .btn,

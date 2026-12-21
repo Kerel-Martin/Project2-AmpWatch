@@ -481,21 +481,36 @@
 
   function monthIndex(month) { return month.y * 12 + month.m; }
 
-  // A12: months from 12 back to 2 ahead of today, oldest first, without paid months.
-  function paymentMonthChoices(today, payments) {
+  // A12: 12 months back to 2 ahead, without paid months. A41: given the
+  // subscription, the next bill's month is added when it lies further ahead
+  // (later months paid early), so it can always be paid.
+  function paymentMonthChoices(today, payments, subscription) {
     var start = addMonths({ y: today.y, m: today.m }, -PAY_MONTHS_BACK);
     var out = [];
     for (var i = 0; i <= PAY_MONTHS_BACK + PAY_MONTHS_AHEAD; i++) {
       var month = addMonths(start, i);
       if (!isMonthPaid(payments, month)) out.push(month);
     }
+    var extra = nextBillBeyondRange(today, subscription, payments);
+    if (extra) out.push(extra);
     return out;
   }
 
-  function isInPayRange(today, month) {
+  // A41: the next bill's month when it is past the normal range, else null.
+  // nextDue always stops on an unpaid month, so it is never already paid.
+  function nextBillBeyondRange(today, subscription, payments) {
+    if (!isObject(subscription)) return null;
+    var next = nextDue(today, subscription, payments);
+    var limit = monthIndex({ y: today.y, m: today.m }) + PAY_MONTHS_AHEAD;
+    return monthIndex(next.month) > limit ? next.month : null;
+  }
+
+  function isInPayRange(today, month, subscription, payments) {
     var t = monthIndex({ y: today.y, m: today.m });
     var i = monthIndex(month);
-    return i >= t - PAY_MONTHS_BACK && i <= t + PAY_MONTHS_AHEAD;
+    if (i >= t - PAY_MONTHS_BACK && i <= t + PAY_MONTHS_AHEAD) return true;
+    var extra = nextBillBeyondRange(today, subscription, payments);
+    return !!extra && sameMonth(extra, month);
   }
 
   // A12: the overdue month if there is one, otherwise the month of the next
@@ -503,7 +518,7 @@
   // choice before it. Null when nothing can be paid.
   function defaultPaymentMonth(today, subscription, payments) {
     if (!isObject(subscription)) return null;
-    var choices = paymentMonthChoices(today, payments);
+    var choices = paymentMonthChoices(today, payments, subscription);
     if (choices.length === 0) return null;
     var late = overdue(today, subscription, payments);
     var next = nextDue(today, subscription, payments);
@@ -527,7 +542,7 @@
     var currency = subscription.currency;
 
     var month = parseMonthKey(input.month);
-    if (!month || !isInPayRange(today, month)) errors.month = 'Month must be one of the listed months.';
+    if (!month || !isInPayRange(today, month, subscription, payments)) errors.month = 'Month must be one of the listed months.';
     else if (isMonthPaid(payments, month)) errors.month = 'That month is already paid.';
 
     var amount = parseNumber(input.amount);
@@ -641,7 +656,28 @@
     // out: a per-year one would be computed and thrown away.
     var overall = roundMoney(t.overall.USD + t.overall.LBP / rate, 'USD');
     if (!isFinite(overall)) return null;
-    return { overall: overall, rate: rate };
+    // A38: the same total in LBP; null on its own if it overflows, so the
+    // USD figure still shows.
+    var overallLbp = roundMoney(t.overall.USD * rate + t.overall.LBP, 'LBP');
+    return { overall: overall, overallLbp: isFinite(overallLbp) ? overallLbp : null, rate: rate };
+  }
+
+  // A37: the monthly bill in the other currency at the user's rate. USD
+  // bills become LBP (whole pounds), LBP bills become USD (2 decimals).
+  // Null with no subscription or rate, or when the result overflows.
+  function convertedBill(subscription, rate) {
+    if (!isValidRate(rate)) return null;
+    var bill = monthlyBill(subscription);
+    if (bill === null) return null;
+    var to = subscription.currency === 'USD' ? 'LBP' : 'USD';
+    var amount = roundMoney(to === 'LBP' ? bill * rate : bill / rate, to);
+    if (!isFinite(amount)) return null;
+    return {
+      amount: amount,
+      currency: to,
+      text: '\u2248 ' + formatMoney(amount, to) + ' at your rate (1 USD = ' +
+        rate.toLocaleString('en-US') + ' LBP)',
+    };
   }
 
   // A4: every value the app writes into a field is plain digits, so editing a
@@ -737,6 +773,7 @@
     validateRate: validateRate,
     setRate: setRate,
     combinedTotals: combinedTotals,
+    convertedBill: convertedBill,
     combinedLabel: combinedLabel,
     rateInputValue: rateInputValue,
     hasData: hasData,
