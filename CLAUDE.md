@@ -4,8 +4,8 @@
 
 AmpWatch, the Generator Bill Tracker: a static web page that tracks one
 generator subscription and its monthly payments. `SPEC.md` is the source of
-truth: every change must trace to a requirement (R1–R10) and its acceptance
-criteria (A1–A32).
+truth: every change must trace to a requirement (R1–R15) and its acceptance
+criteria (A1–A55).
 
 ## Stack (do not change without the team agreeing)
 
@@ -50,3 +50,4 @@ criteria (A1–A32).
 - `npm test`: unit tests (Node 22+, no install needed).
 - `npm start`: local server on http://127.0.0.1:8765 (needs Python).
 - `npm run test:browser`: browser check (needs Chrome and Node 22+; set `CHROME` for another path).
+- `npm run report`: makes `report.pdf` from `REPORT.md` with headless Chrome (not committed).

@@ -6,8 +6,6 @@ per year.
 
 **Live app:** https://kerel-martin.github.io/Project2-AmpWatch/
 
-**Also on Netlify:** https://charming-pasca-c654ee.netlify.app (a copy deployed on 7 December 2026; it does not update on push)
-
 Team AmpWatch (CCE 395 / MTE 395, Project 2): Kerel Martin Fahim, Cynthia Ziadeh.
 
 ## What it does
@@ -59,7 +57,7 @@ If `npm start` says `python: command not found`, your system only has
 ## Tests
 
 ```bash
-npm test               # 238 unit tests, one or more per acceptance criterion in SPEC.md
+npm test               # 282 unit tests, one or more per acceptance criterion in SPEC.md
 npm run test:browser   # end-to-end check in headless Chrome (run npm start first)
 ```
 
@@ -73,9 +71,9 @@ screenshots.
 
 | Path | What it is |
 |---|---|
-| `SPEC.md` | Requirements R1–R12 and acceptance criteria A1–A36 |
-| `USER_TESTING.md` | The user sessions, what they found, and what we changed |
-| `REPORT.md` | The project report |
+| `SPEC.md` | Requirements R1–R15 and acceptance criteria A1–A55 |
+| `USER_TESTING.md` | Part 1: real users (form and results). Part 2: the earlier persona dry run |
+| `REPORT.md` | The project report (source of `report.pdf`, made with `npm run report`) |
 | `CLAUDE.md` | Rules and workflow for Claude Code in this repo |
 | `AI_USE.md` | How we used AI to build this |
 | `.claude/agents/` | Our 3 Claude Code agents: architect, tester, reviewer |

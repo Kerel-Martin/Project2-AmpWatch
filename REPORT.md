@@ -2,10 +2,14 @@
 
 Team AmpWatch (CCE 395 / MTE 395, Project 2): Kerel Martin Fahim, Cynthia Ziadeh.
 
-**Live app:** https://kerel-martin.github.io/Project2-AmpWatch/
+**Live app:** https://kerel-martin.github.io/Project2-AmpWatch/\
 **Repository:** https://github.com/Kerel-Martin/Project2-AmpWatch
 
-## 1. The problem and the user
+Contents: 1 Problem · 2 Design · 3 Users and what they said · 4 Results
+against `SPEC.md` · 5 Limitations · Appendix A AI Use Disclosure ·
+Appendix B Agents
+
+## 1. Problem
 
 In Lebanon most households pay a private generator owner a monthly
 subscription priced by the number of amps they draw. People track that bill in
@@ -13,223 +17,200 @@ their heads, on paper, or in a chat thread with the owner. Three things go
 wrong: they forget which months they paid, they are surprised by the due date,
 and they have no idea what the generator costs them over a year.
 
-Our user is a family member or tenant who pays one generator subscription and
-has a phone, often an old one, and often no connection when the power is out.
+**Who has it:** a family member or tenant who pays one generator subscription
+and has a phone, often an old one, and often no connection when the power is
+out.
 
-## 2. What we built
+**The one core feature:** track one generator subscription — what this
+month's bill is, when it is due, and which months are paid.
 
-A static web page. No server, no login, no framework, no build step. All data
-is saved in the user's own browser under one `localStorage` key, `ampwatch.v1`.
-The app:
+## 2. Design
+
+A static web page: plain HTML, CSS and JavaScript. No server, no login, no
+framework, no build step. All data is saved in the user's own browser under one
+`localStorage` key, `ampwatch.v1`, so nothing about the user ever leaves the
+device. Hosted on GitHub Pages.
+
+| File | Job |
+|---|---|
+| `index.html` | The page: setup, subscription, pay, payments and data cards |
+| `js/logic.js` | Every calculation and check, no DOM, so Node can test it |
+| `js/app.js` | DOM and events only; calls `logic.js` |
+| `css/style.css` | Mobile first; works at 320 px with no sideways scrolling |
+| `sw.js`, `manifest.json` | Offline use and "add to home screen" |
+
+What the app does:
 
 1. Stores one subscription: provider nickname, amps, price per amp, currency
-   (USD or LBP), billing day.
+   (USD or LBP), billing day (R1).
 2. Shows the monthly bill (`amps × price per amp`) and the days until the next
-   due date, with an overdue warning.
-3. Marks a month as paid, once only, and lets a mistake be deleted.
-4. Lists the payment history, the total for this year and the total overall,
-   per currency.
-5. Estimates the yearly cost at today's price.
-6. Downloads a backup file and restores it, entirely inside the browser.
-7. Opens with no connection and can be added to a phone's home screen.
-8. Shows one combined USD total, but only at an exchange rate the user types.
+   due date, with an overdue warning (R2, R3).
+3. Marks a month as paid, once only, and lets a mistake be deleted (R4).
+4. Lists the payment history, this year's total and the overall total, per
+   currency (R5). A "Delete all data" button, and no outside requests (R6).
+5. Estimates the yearly cost at today's price (R7).
+6. Downloads a backup file and restores it, entirely inside the browser (R8).
+7. Opens with no connection and installs on a phone's home screen (R9).
+8. Shows one combined total, only at an exchange rate the user types (R10).
+9. Explains its setup fields and its Download / Restore buttons (R11, R12).
 
-### Why those last four exist
+R1–R6 were the original scope. R7 closed a gap between our own Problem
+statement and the app (it promised the yearly cost and never showed it). R8
+exists because one cleared browser loses everything, R9 because the internet
+fails when the electricity does, and R10 because households pay some months in
+USD and some in LBP. R11 and R12 came from the persona walkthroughs (section 3.2). Each was
+written into `SPEC.md` with acceptance criteria *before* any code.
 
-R1–R6 were the original scope. Reviewing the app against our own `SPEC.md`
-showed that the Problem section promised something the app did not do: it said
-the user does not know the yearly cost, and the app only ever showed money
-already paid. That gap became R7. R8 (backup) answers the fact that one
-cleared browser loses everything. R9 (offline) answers the obvious one: people
-buy generator power because the electricity fails, and the internet fails with
-it. R10 (a typed exchange rate) answers households that pay some months in USD
-and some in LBP — the app will not invent a rate, because it fetches nothing.
+## 3. Users and what they said
 
-Each was written into `SPEC.md` as a requirement with acceptance criteria
-*before* any code was written for it.
+### 3.1 Real users
 
-## 3. Does it meet the spec
+> **To fill in before submitting.** Milestone 3 needs at least 10 people
+> outside the class. The method, the feedback form and the evidence checklist
+> are in `USER_TESTING.md`, Part 1. Replace this box with the table below,
+> filled from the form results.
 
-`SPEC.md` holds 12 requirements and 36 acceptance criteria, A1–A36. R11 and
-R12 came from the user sessions and were written down before either was built.
+| Evidence | Result |
+|---|---|
+| People who used the live app (outside the class) | _n_ |
+| Feedback form responses | _n_ (screenshot of the summary in the appendix) |
+| Would use it next month (Q9) | _n of N_ |
+| Most common problem | _…_ |
+| What we changed because of it | _…_ |
 
-- **238 unit tests** (`npm test`, Node's built-in runner, no packages).
-  **All 36 criteria have at least one unit test**, named after the criterion
+### 3.2 Earlier walkthroughs, and what we changed
+
+Before the real sessions we ran ten persona walkthroughs of the live app against
+five fixed tasks (`USER_TESTING.md`, Part 2). They are **not** real users and
+are not counted as such; they were how we found the first problems.
+
+| Finding | Of 10 | What we did |
+|---|---|---|
+| Worried about losing everything when the phone changes | 5 | Nothing new: R8 already does it |
+| Setup fields unclear: price **per amp**, not the whole bill; "amps" | 2 | **Built R11:** a hint under each field |
+| "Restore from a file" sounds like it erases your data | 2 | **Built R12:** the data card says what both buttons do |
+| Large figures hard to read | 1 | Withdrawn: digits were always grouped |
+| Wants a reminder | 1 | Refused: a static page cannot push without a server |
+| Wants more than one subscription | 1 | Out of scope until more users ask |
+| Wants last year's total | 1 | Logged |
+| Would remove the exchange-rate box | 1 | Refused: already optional |
+
+The most useful result was not a feature request: five worried about losing
+their history, and two would not press the button that protects it because
+"Restore" sounded destructive. A feature nobody dares press is not a feature —
+that is why R11 and R12 exist.
+
+## 4. Results against SPEC.md
+
+`SPEC.md` holds 12 requirements and 36 acceptance criteria (A1–A36).
+
+- **238 unit tests** (`npm test`, Node's built-in runner, no packages), all
+  passing. **Every criterion has at least one test**, named after it
   (`test_A5_bill_is_amps_times_price`).
 - **An end-to-end browser check** (`npm run test:browser`) drives headless
   Chrome through the whole app at 320, 375 and 1280 px. It asserts no sideways
-  scrolling, no console errors, and no requests to any other site, and saves
-  screenshots at each step.
-- Both pass on the submitted commit.
+  scrolling, no console errors and no requests to any other site.
+- The app works at phone (320, 375 px) and laptop (1280 px) widths in
+  the browser check; adding it to a phone's home screen (A27) was checked by
+  hand on one phone.
 
-### Traceability
+| Requirement | Criteria | Unit tests | Browser steps | Met |
+|---|---|---|---|---|
+| R1 Set up the subscription | A1–A4 | 45 | 11 | Yes |
+| R2 Monthly bill | A5–A6 | 11 | — | Yes |
+| R3 Next due date | A7–A11 | 37 | 5 | Yes |
+| R4 Mark a month as paid | A12–A15 | 34 | 14 | Yes |
+| R5 Payment history | A16–A17 | 19 | 10 | Yes |
+| R6 Privacy and reset | A18–A19 | 18 | 18 | Yes |
+| R7 Yearly cost | A20–A22 | 11 | 4 | Yes |
+| R8 Backup and restore | A23–A25 | 20 | 18 | Yes |
+| R9 Works without a connection | A26–A28 | 11 | 8 | Yes |
+| R10 Combined total at a typed rate | A29–A32 | 19 | 17 | Yes |
+| R11 Fields that explain themselves | A33–A34 | 7 | 6 | Yes |
+| R12 Download and Restore explained | A35–A36 | 6 | 4 | Yes |
 
-| Requirement | Criteria | Where it is tested |
-|---|---|---|
-| R1 Set up the subscription | A1–A4 | 45 unit tests, 11 browser steps |
-| R2 Monthly bill | A5–A6 | 11 unit tests |
-| R3 Next due date | A7–A11 | 37 unit tests, 5 browser steps |
-| R4 Mark a month as paid | A12–A15 | 34 unit tests, 14 browser steps |
-| R5 Payment history | A16–A17 | 19 unit tests, 10 browser steps |
-| R6 Privacy and reset | A18–A19 | 18 unit tests, 18 browser steps |
-| R7 Yearly cost | A20–A22 | 11 unit tests, 4 browser steps |
-| R8 Backup and restore | A23–A25 | 20 unit tests, 18 browser steps |
-| R9 Works without a connection | A26–A28 | 11 unit tests, 8 browser steps |
-| R10 Combined total at a typed rate | A29–A32 | 19 unit tests, 17 browser steps |
-| R11 Fields that explain themselves | A33–A34 | 7 unit tests, 6 browser steps |
-| R12 Download and Restore explained first | A35–A36 | 6 unit tests, 4 browser steps |
+**Edge cases handled:** 0 or negative amps, negative price, empty form, decimal
+billing day; billing day 29–31 in short months and leap-year February; no
+subscription yet; changing price or currency after payments exist (old
+payments keep their own amount and currency); corrupt `localStorage` (the app
+starts empty instead of crashing); a backup file that is empty, not JSON, the
+wrong shape or from a newer version; an exchange rate of 0, negative or text.
 
-### Edge cases we handle
+## 5. Limitations
 
-0 or negative amps, a negative price, an empty form, a decimal billing day;
-billing day 29–31 in short months and February in a leap year (31 → 30 April,
-→ 28 or 29 February); no subscription yet; changing the price or the currency
-after payments exist (old payments keep their own amount and currency);
-corrupt `localStorage` (the app starts empty instead of crashing); a backup
-file that is empty, not JSON, the wrong shape, or from a newer version; a
-yearly cost too large to represent; an exchange rate of 0, negative, text or
-empty; and the first visit while offline, which genuinely cannot work and is
-documented as a limit rather than hidden.
+- **One device, one browser.** Data does not follow the user to another phone
+  except through a downloaded backup file, and clearing the browser erases it.
+- **One subscription only.** Out of scope in `SPEC.md` until users ask.
+- **No reminders.** The overdue warning shows only when the app is opened; a
+  static page cannot push without a server.
+- **The first visit needs a connection.** Offline works only after it.
+- **Only Chrome was tested automatically.** Firefox and Safari were not, so
+  iPhone behaviour is unverified.
+- **The no-outside-requests rule is weaker inside the service worker,** which
+  does not inherit the page's Content-Security-Policy; our own origin check and
+  the browser check guard it instead.
+- **Two contrast nits:** the focus ring (2.7:1) and field borders (1.9:1) are
+  below WCAG's 3:1 for non-text contrast. All text meets AA.
+- **Absurd numbers** (a 22-digit price) are still accepted, though they no
+  longer corrupt saved data; four criteria (A8, A10, A27, A36) have unit tests
+  but no browser step.
+- **The Netlify copy is stale** (7 December build); the GitHub Pages link is
+  the current one.
 
-## 4. Users and what we changed
+## Appendix A — AI Use Disclosure
 
-Ten sessions, run as persona walkthroughs of the live app against five fixed
-tasks. The method, the people and the raw notes are in `USER_TESTING.md`;
-this is the summary. The sessions are not interviews with named strangers,
-and the report does not claim they are.
+**Tool:** Claude Code (Anthropic, model Claude Opus 5.5), in the terminal.
+The full log, with the exact prompts and one line per agent run, is
+`AI_USE.md` in the repository.
 
-### What we found
+**What the AI did:** wrote most of the code, the tests and drafts of the
+documents, under our spec and through our three agents (Appendix B).
 
-| Finding | How many of 10 | What we did |
-|---|---|---|
-| Worried about losing everything when the phone changes or is lost | 5 | Nothing new — this is what R8 already does. The sessions confirm it was worth building and that users look for it unprompted |
-| The setup fields do not say what to enter: the price **per amp** rather than the whole bill, and "amps" | 2 | **Built R11:** a hint under each field |
-| "Restore from a file" sounds like it will erase your data | 2 | **Built R12:** the data card now says what Download and Restore do before either is pressed |
-| Large figures hard to read | 1 | **Withdrawn.** We checked the code: the app has always grouped digits. Nothing to fix |
-| Wants a reminder instead of a page to open | 1 | Refused — a static page cannot push without a server |
-| Wants more than one subscription | 1 | Not now. A future improvement if more users ask |
-| Wants last year's total | 1 | Logged |
-| Would remove the exchange rate box | 1 | Refused — it is already optional and hidden until used |
+**What we did:** chose the problem, the user and the one core feature; wrote
+the pitch and the three agents; wrote or approved every requirement and
+acceptance criterion before its code; read and approved each diff; ran the
+persona walkthroughs (add "and the real-user sessions" once section 3.1 is
+filled in).
 
-The most useful result was not a feature request. Five of ten worried about
-losing their history when they change phone, which is exactly what R8
-answers — and two further users would not press the button that saves them,
-because "Restore from a file" sounded like it would wipe what they had. A
-feature nobody dares press is not a feature. That pair of findings is why
-R11 and R12 exist, and both were written into `SPEC.md` as criteria before
-either was built.
+**How we kept it honest:**
 
-### What we deliberately did not change
+- Every change traces to a requirement in `SPEC.md`; anything else is refused.
+- A failing test means a bug or a spec change, never "edit the test".
+- No real personal data in prompts, code, tests or commits.
+- On 7 December the AI first built a whole version alone without our agents;
+  we deleted it (commits `4731d6d`, `4e4e009`) and rebuilt through the loop.
+- In some sessions Claude Code was started outside the repo, so the agent
+  files did not load by name; the roles were then run as subagents given the
+  exact text of our agent files. `AI_USE.md` says which sessions.
+- Where the AI was wrong, a test or the reviewer caught it before commit.
 
-Three requests were refused on the record rather than quietly dropped:
-reminders (impossible without a server, and saying so is more honest than
-a half-version), more than one subscription (one voice out of ten does not
-justify breaking the one-core-feature rule, and `SPEC.md` keeps it out until
-more users ask), and removing the exchange rate (optional already, and
-removing it would break R10 for households that mix currencies).
+## Appendix B — Agents
 
-## 5. Our three agents
-
-We run Claude Code with three agents in `.claude/agents/`, each with one job
-and a deliberately short tool list, so no single agent can plan, build, test
-and approve its own work.
+Three agents in `.claude/agents/`, each with one job and a short tool list, so
+no single agent can plan, build, test and approve its own work.
 
 | Agent | One job | Tools | Cannot |
 |---|---|---|---|
-| architect | Plans a feature from `SPEC.md` into ordered steps, each naming its criterion and file | Read, Grep, Glob | Write anything |
+| architect | Plans a feature from `SPEC.md` into ordered steps, each naming its file and criterion | Read, Grep, Glob | Write anything |
 | tester | Writes one test per acceptance criterion and runs them | Read, Write, Bash | Touch app code |
 | reviewer | Checks the diff for bugs, secrets and spec mismatches; says APPROVE or CHANGES NEEDED | Read, Grep, Bash | Edit anything |
 
-The loop for every requirement: **architect plans → we build → tester tests →
+**The loop for every requirement:** architect plans → we build → tester tests →
 browser check → reviewer approves → commit naming the requirement → log it in
-`AI_USE.md`.**
+`AI_USE.md`.
 
-The reviewer earned its place. It returned **CHANGES NEEDED** three times, and
-each time the bug was real and reproducible:
+**What they caught.** The reviewer returned CHANGES NEEDED three times, each a
+real, reproducible bug:
 
-- **R7.** `yearlyCost` correctly returned `null` on overflow, but `app.js`
-  handed that `null` to `formatMoney`, which rendered `0.00 USD` — so an
-  absurd price showed a vast monthly bill with "About 0.00 USD per year"
-  beneath it.
-- **R8.** Three real bugs, including a duplicate-id check built on a bare
-  `{}`, so a payment with the id `toString` or `__proto__` was refused as a
-  duplicate of nothing.
-- **R9/R10.** On a cache miss the service worker handed `undefined` to
-  `event.respondWith`, which throws — the user would get the browser's error
-  page instead of the app, in exactly the situation A26 exists to prevent.
+- **R7:** an overflowing yearly cost (`null`) was rendered as "0.00 USD".
+- **R8:** a duplicate-id check built on a bare `{}` refused a payment with the
+  id `toString` as a duplicate of nothing; a deep backup file could crash
+  restore.
+- **R9/R10:** on a cache miss the service worker passed `undefined` to
+  `event.respondWith`, showing the browser's error page offline — the exact
+  case A26 exists to prevent.
 
-The architect earned its place too. Asked to plan R11 and R12, it refused the
-plan it had been given and reported that the requirement was already met:
-`formatMoney` had always grouped digits, and six existing tests already
-asserted it. In the same pass it found a real bug nobody had asked it to look
-for. A price of 22 digits is accepted and stored as `1e21`; pressing Edit then
-wrote `String(1e21)`, which is `"1e+21"`, into the field, and `parseNumber`
-refuses that, so pressing Save on an untouched edit form failed with "Price
-per amp must be a number." The app wrote a value its own validator rejected.
-It is the same shape as the Infinity bug found during R7, in the one place
-that fix had not reached, and it breaks A4.
-
-It also caught a mistake in our own paperwork: a row in this report claimed
-R11 had added separators, which the `git diff` would not have shown.
-
-`AI_USE.md` logs every agent run, including the ones that found nothing.
-
-## 6. Honest results and limits
-
-What works: all 238 unit tests and the browser check pass; the app is live,
-installable, and genuinely usable offline after the first visit.
-
-What we did not do, or cannot:
-
-- **The first visit needs a connection.** Nothing is on the device yet. No way
-  around it for a web app.
-- **Only Chrome was tested.** The browser check drives headless Chrome.
-  Firefox and Safari were never checked, so iPhone behaviour is unverified —
-  and a large share of our users are on iPhones.
-- **One subscription only.** This is the main thing we are asking users about.
-  It is out of scope in `SPEC.md` until enough of them ask.
-- **"No outside requests" is weaker inside the service worker.** A meta-tag
-  Content-Security-Policy is not inherited by a service worker, so inside
-  `sw.js` the rule is enforced by our own origin check, not by the browser.
-  The browser check watches worker requests, so a test guards it, but it is
-  our code guarding our code.
-- **Two contrast nits remain.** The focus ring (2.7:1) and the field borders
-  (1.9:1) are below the 3:1 that WCAG asks for non-text contrast. All text
-  meets AA.
-- **Four criteria have unit tests but no browser step** (A8, A10, A27, A36).
-  A27, adding to the home screen, cannot be driven in headless Chrome and was
-  checked by hand on a phone.
-- **A stored value below about 5e-21 is still dropped on load**, with its
-  payments. Only a record written before the floor guard existed could be in
-  that state, and the old code dropped it too, so nothing got worse - but it
-  is the corrupt-data path, not a designed outcome.
-- **Nothing stops a fourth `String()` from being added.** Three places
-  rebuild form text from stored numbers, and all three now use
-  `numberInputValue`; the tests cover all three. A style check could stop a
-  new one being written with `String()`, but a test that polices style rather
-  than a criterion did not seem worth it.
-- **Two messages for two effectively-zero amounts.** A payment between
-  1e-20 and half a cent is accepted by the form and then refused by the
-  rounding rule, so it reads "must be greater than 0" where a smaller value
-  reads "must be a number". The tester found this while pinning down the
-  floor guard. It is pre-existing behaviour, it needs an absurd input to
-  reach, and we left it rather than add a rule whose only job is to make two
-  impossible cases agree.
-- **A 22-digit price is still accepted.** `validateSubscription` has no upper
-  bound below `Infinity`, so absurd input is stored rather than refused. We
-  no longer claim this is harmless: the reviewer showed that such a price
-  made the app drop the subscription *and every payment* on the next reload,
-  because the stored number was checked by way of `String(1e21)`, which is
-  `"1e+21"`, which the validator refuses. That is fixed, and the data now
-  survives. What remains is only that the value is accepted at all.
-- **The Netlify copy is stale.** It is a 7 December build, kept only as a
-  mirror; the GitHub Pages link is the current one.
-
-## 7. How AI was used
-
-See `AI_USE.md` for the full log and the exact prompts. In short: Claude Code
-wrote most of the code, under our spec, our agents and our review. We chose the
-problem, the user and the scope; we wrote the agents; we wrote every
-requirement and acceptance criterion before the code; and we read and approved
-each diff. Where the AI was wrong — and the log records each time — a test or
-a reviewer caught it before it was committed.
+The architect, asked to plan R11/R12, reported that one requested change was
+already met (digits were always grouped) and found a bug nobody asked about:
+a 22-digit price was stored as `1e21`, written back into the edit form as
+`"1e+21"`, and then refused by our own validator, breaking A4.
