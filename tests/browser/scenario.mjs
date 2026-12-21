@@ -106,6 +106,52 @@ export async function scenario(page, check, size) {
   check(await page.noSidewaysScroll(), 'no sideways scroll on the summary');
   await page.screenshot(`${size}-3-summary`);
 
+  // ---- R15: UI restyle (A46-A53) ----
+  // A53: the live line under the setup form follows amps and price while typing.
+  await page.click('#edit-btn');
+  await page.fill('#amps', '5');
+  await page.fill('#pricePerAmp', '12');
+  const preview1 = await page.text('#bill-preview');
+  check(preview1.includes('=') && preview1.includes('60.00 USD'), `A53 the live line shows amps x price = bill (${preview1})`);
+  await page.fill('#pricePerAmp', '13');
+  check((await page.text('#bill-preview')).includes('65.00 USD'), 'A53 the live line updates while the price is typed');
+  await page.fill('#amps', '0');
+  check((await page.text('#bill-preview')) === '', 'A53 the live line is empty for 0 amps');
+  check(!(await page.visible('#amps-error')), 'A53 the live line never shows an error while typing');
+  check((await page.text('#sum-bill')) === '120.00 USD', 'A53 typing saves nothing: the bill is unchanged');
+  await page.click('#cancel-edit-btn');
+  check((await page.text('#sum-bill')) === '120.00 USD', 'A53 only Save saves: cancel keeps the old bill');
+
+  // A49 / A51: the ring and the year chart are drawn.
+  check(/^\d+(\.\d+)? 100$/.test(await page.eval(`document.getElementById('due-ring').getAttribute('stroke-dasharray') || ''`)),
+    'A49 the due ring has a stroke-dasharray');
+  check((await page.eval(`document.querySelectorAll('#year-chart li').length`)) === 12, 'A51 the year chart has 12 bars');
+
+  // A46 / A47: sidebar from 900px, a 4-link bottom bar below it.
+  const navInfo = await page.eval(`(() => {
+    const links = [...document.querySelectorAll('.nav a')].filter(a => a.getClientRects().length > 0 && getComputedStyle(a).display !== 'none');
+    const nav = document.querySelector('.nav');
+    return { visible: links.length, position: getComputedStyle(nav).position, width: window.innerWidth,
+      sidebar: document.querySelector('.sidebar').getBoundingClientRect().width };
+  })()`);
+  if (navInfo.width < 900) {
+    check(navInfo.visible === 4, `A47 phone: exactly 4 nav links are shown (${navInfo.visible})`);
+    check(navInfo.position === 'fixed', 'A47 phone: the nav is a fixed bottom bar');
+    const cover = await page.eval(`(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      const d = document.getElementById('data').getBoundingClientRect();
+      const n = document.querySelector('.nav').getBoundingClientRect();
+      const out = { dataBottom: d.bottom, navTop: n.top };
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return out;
+    })()`);
+    check(cover.dataBottom <= cover.navTop, `A47 the bottom bar does not cover the data card (${Math.round(cover.dataBottom)} <= ${Math.round(cover.navTop)})`);
+  } else {
+    check(navInfo.visible === 5, `A46 laptop: the sidebar shows 5 links (${navInfo.visible})`);
+    check(Math.round(navInfo.sidebar) === 240, `A46 laptop: the sidebar is 240px wide (${navInfo.sidebar})`);
+    check(navInfo.position !== 'fixed', 'A46 laptop: the nav sits in the sidebar, not a bottom bar');
+  }
+
   // ---- R3: next due date ----
   check(/^\d{1,2} [A-Z][a-z]+ \d{4}$/.test(await page.text('#sum-next-due')), 'A7 next due date shown');
   check(/^(Due today|Due tomorrow|Due in \d+ days)$/.test(await page.text('#sum-days')), 'A9 days until due shown');
@@ -136,6 +182,19 @@ export async function scenario(page, check, size) {
   check((await page.value('#payAmount')) === '120.00', 'A12 default amount is the monthly bill');
   const optionCount = await page.eval(`document.querySelectorAll('#payMonth option').length`);
   check(optionCount === 15, 'A12 15 months to choose from (12 back to 2 ahead)');
+
+  // R15 (A48): the pay button names the month chosen in the form.
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+  const keyLabel = (k) => { const [y, m] = k.split('-'); return `${MONTH_NAMES[Number(m) - 1]} ${y}`; };
+  const defaultKey = await page.value('#payMonth');
+  check((await page.text('#pay-btn')) === `Mark ${keyLabel(defaultKey)} paid`, `A48 the pay button names the default month (${await page.text('#pay-btn')})`);
+  const otherKey = await page.eval(`document.querySelectorAll('#payMonth option')[1].value`);
+  await page.fill('#payMonth', otherKey);
+  check((await page.text('#pay-btn')) === `Mark ${keyLabel(otherKey)} paid`, 'A48 the pay button follows the chosen month');
+  await page.fill('#payMonth', defaultKey);
+  check((await page.text('#pay-btn')) === `Mark ${keyLabel(defaultKey)} paid`, 'A48 the pay button follows the month back');
+  await page.fill('#payAmount', '120.00');
 
   await page.fill('#payAmount', '0');
   await page.click('#pay-btn');

@@ -195,6 +195,117 @@ reported "the conversion to LBP isn't working". R10's A29-A32 still hold.
 - **A42** The buttons in one row of the data section have the same height and
   text size, and the section's explanation is one paragraph.
 
+### R15 — UI restyle ("Night Grid")
+
+A new look: a dark finance-dashboard style with big numbers, rounded cards,
+one lime accent and one gradient "hero" card. This is a restyle, not a new
+feature. **Every criterion A1-A42 still holds unchanged.** No calculation,
+validation rule, `localStorage` key or data format changes. New code only
+*displays* data the app already has. Any figure it needs is worked out in
+`js/logic.js` and tested, like every other figure. The constraints above
+still hold: no framework, no library, and nothing loaded from another site (A19).
+
+**Look**
+
+- **A43** Colours are CSS variables in `:root`:
+  - `--bg` #0B0C10, `--card` #14161C, `--card-2` #1B1E25
+  - `--line` rgba(255,255,255,0.06), `--text` #F2F3F5, `--muted` #A3A9B4
+  - `--accent` #C8F169 (lime), `--accent-2` #8FE3E0 (teal), `--danger` #FF8A7A
+  - `--hero`: a 130° gradient from #E3FB9A through #B6F0A8 to #8FE3E0
+
+  Text on the hero card and on lime buttons is #0B0C10. All text meets
+  4.5:1 contrast on its background.
+- **A44** Fonts:
+  - Headings and every money or number value use "Space Grotesk" (600–700,
+    tabular numbers). Body text uses "Inter" (14px base).
+  - Both are served as woff2 files from this repo and cached by the service
+    worker, so they work offline. Never Google Fonts at runtime (A19, A28).
+  - Fallback is `system-ui`.
+- **A45** Shapes:
+  - Cards: radius 24–28px, padding 24px, gap 24px (16px on a phone).
+  - Buttons: radius 14px, at least 44px tall, weight 600.
+    - Primary is lime, or dark on the hero card.
+    - Secondary is #252932.
+    - Danger is transparent with a `--danger` border.
+  - Pills: radius 999px, 12px bold.
+  - Icons are inline stroke SVGs. No emoji.
+
+**Layout**
+
+- **A46** From 900px wide:
+  - A 240px left sidebar holds the logo (a lime square with a bolt and
+    "AmpWatch").
+  - Under the logo, links to Dashboard, Payments, Exchange rate, Subscription
+    and Backup & data. The current link has a lime tint.
+  - At the bottom of the sidebar, a note: "Works offline: your data stays in
+    this browser."
+  - The main area opens with today's date and a greeting.
+  - Below that are the hero and Next due cards, then a year chart and the
+    Subscription card, then the payment history, the year's totals, and
+    the data card.
+- **A47** Under 900px:
+  - One column, and a fixed bottom navigation bar with 4 links: Home,
+    History, Setup, Data.
+  - The content has enough bottom padding that the bar never covers it.
+  - The page still works at 320px with no sideways scrolling. A wide table
+    scrolls inside its own card.
+
+**Cards**
+
+- **A48** The hero card shows:
+  - the "This month's bill" label with the provider nickname
+  - the monthly bill (A5) as the largest number on the page
+  - the converted bill (A37) when a rate is set
+  - chips with the amps × price per amp, and the rate when there is one
+  - the pay form (A12–A14), with its button reading "Mark <month> paid" for
+    the month chosen
+  - a "✓ <Month> paid" badge when the month of the current bill is already paid
+- **A49** The Next due card:
+  - shows the next due date (A7–A10) and the days left (A9) as a big number
+  - has a ring showing how much of the billing cycle is left: the days until
+    the next due date over the length of the month leading up to it,
+    capped at full
+  - uses the warning colour while a bill is overdue (A40)
+- **A50** The overdue warning (A11):
+  - is a full-width banner above the hero card, with a warning icon and
+    `role="alert"`
+  - reads "<Month> bill is N days overdue", still saying when it was due and
+    that it is not marked as paid
+- **A51** The year chart ("<Year> at a glance"):
+  - has one bar for each month of this year
+  - shows the amount paid for a paid month: lime if paid in USD, teal if
+    paid in LBP
+  - shows an unpaid month as an outlined bar at the height of the current bill
+  - compares bar heights only within one currency
+  - shows the yearly estimate (A20–A22) next to the chart
+- **A52** The payment history (A16) is a table with these columns:
+  - Month
+  - Paid on
+  - a status pill
+  - Amount, right-aligned and in teal for LBP
+  - a Delete button (A15)
+
+  The year's totals (A17, A30, A38) are in their own card.
+- **A53** The setup form:
+  - Inputs are dark, 48px tall, radius 12px, each with a visible label.
+  - While the user types amps and price per amp, a live line under the form
+    shows `amps × price = monthly bill` using the A5/A6 rules.
+  - The line is empty while either value is not valid. It is never an error,
+    and it saves nothing: only Save does (A1, A2).
+
+**Behaviour that must not change**
+
+- **A54** Every control is a real `<button>`, `<a>`, `<input>`, `<select>` or
+  `<label>`. Every touch target is at least 44px. Focus shows a 2px lime ring.
+  With `prefers-reduced-motion` there are no animations.
+- **A55** All ids used by A1–A42 remain, so the existing tests keep passing
+  unchanged. The exception is a test that checks a wording or position R15
+  itself changes; that test is updated and says so.
+- The rate box stays in the subscription section (A39).
+- The data section still explains itself before any button (A35).
+- There is no USD/LBP display switch: it would be a new feature, which is
+  out of scope until users ask for it.
+
 ## Edge cases
 
 - 0 or negative amps, negative price, empty form, decimal billing day.

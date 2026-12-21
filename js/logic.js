@@ -727,6 +727,114 @@
     return 'Delete ' + what + ' from this browser? This cannot be undone.';
   }
 
+  // ---------- R15: display helpers for the restyle (A46-A53) ----------
+  // Each one only reads data the app already has. None changes a figure,
+  // a rule or what is stored.
+
+  // A46: the greeting above the dashboard, by the local hour (0-23).
+  function greeting(hour) {
+    if (!isWholeNumber(hour) || hour < 0 || hour > 23) return 'Hello';
+    if (hour >= 5 && hour <= 11) return 'Good morning';
+    if (hour >= 12 && hour <= 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  // A48: "5 A × 12.00 USD". '' with no valid subscription.
+  function billChip(subscription) {
+    if (monthlyBill(subscription) === null) return '';
+    return numberInputValue(subscription.amps) + ' A \u00d7 ' +
+      formatPrice(subscription.pricePerAmp, subscription.currency);
+  }
+
+  // A48: "Rate: 89,000 LBP / 1 USD". '' with no valid rate.
+  function rateChip(rate) {
+    if (!isValidRate(rate)) return '';
+    return 'Rate: ' + rate.toLocaleString('en-US') + ' LBP / 1 USD';
+  }
+
+  // A48: "December 2026 paid" when the month of today is paid, else ''.
+  function paidBadge(today, payments) {
+    if (!isValidDate(today)) return '';
+    var month = { y: today.y, m: today.m };
+    return isMonthPaid(payments, month) ? formatMonth(month) + ' paid' : '';
+  }
+
+  // A48: the pay button names the month chosen in the form.
+  function payButtonLabel(key) {
+    var month = parseMonthKey(key);
+    return month ? 'Mark ' + formatMonth(month) + ' paid' : 'Mark as paid';
+  }
+
+  // A49: how much of the billing cycle is left, for the ring. The cycle is
+  // the month leading up to the next due date (from the due date one month
+  // before it, A8 clipping included: billing day 31 -> 31 March to 30 April).
+  // Capped at 100 when months are paid ahead. Takes nextDue's result and the
+  // billing day; null when either is unusable.
+  function dueRing(next, billingDay) {
+    if (!isObject(next) || !isValidDate(next.date) || !isValidMonth(next.month) ||
+        typeof next.daysUntil !== 'number') return null;
+    if (!isWholeNumber(billingDay) || billingDay < 1 || billingDay > 31) return null;
+    var before = addMonths(next.month, -1);
+    var prev = dueDateFor(before.y, before.m, billingDay);
+    var cycleDays = daysBetween(prev, next.date);
+    if (!(cycleDays > 0)) return null;
+    var percent = Math.min(100, Math.max(0, Math.round((1000 * next.daysUntil) / cycleDays) / 10));
+    return { percent: percent, cycleDays: cycleDays };
+  }
+
+  // A50 (A11): "November 2026 bill is 6 days overdue: it was due on
+  // 15 November 2026 and is not marked as paid."
+  function overdueText(late) {
+    if (!isObject(late) || !isValidMonth(late.month) || !isValidDate(late.date)) return '';
+    var n = late.daysLate;
+    return formatMonth(late.month) + ' bill is ' + n + (n === 1 ? ' day' : ' days') +
+      ' overdue: it was due on ' + formatDate(late.date) + ' and is not marked as paid.';
+  }
+
+  var SHORT_MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+  // A51: one bar per month of `year`. A paid month uses its own amount and
+  // currency; an unpaid month is drawn at the current bill. Heights (0-100)
+  // are compared only within one currency.
+  function yearChart(year, subscription, payments) {
+    var list = Array.isArray(payments) ? payments : [];
+    var bill = monthlyBill(subscription);
+    var bars = [];
+    var max = { USD: 0, LBP: 0 };
+    for (var m = 0; m < 12; m++) {
+      var month = { y: year, m: m };
+      var paid = null;
+      for (var i = 0; i < list.length; i++) {
+        if (isValidPayment(list[i]) && sameMonth(list[i].month, month)) { paid = list[i]; break; }
+      }
+      var bar = paid
+        ? { month: month, status: paid.currency === 'LBP' ? 'lbp' : 'usd', amount: paid.amount, currency: paid.currency }
+        : { month: month, status: 'unpaid', amount: bill, currency: bill === null ? null : subscription.currency };
+      bar.short = SHORT_MONTHS[m];
+      bar.label = formatMonth(month) + (paid ? ': paid ' + formatMoney(paid.amount, paid.currency) : ': not paid');
+      if (bar.amount !== null && bar.amount > max[bar.currency]) max[bar.currency] = bar.amount;
+      bars.push(bar);
+    }
+    bars.forEach(function (b) {
+      b.height = b.amount === null || !(max[b.currency] > 0)
+        ? 0 : Math.max(4, Math.round((100 * b.amount) / max[b.currency]));
+    });
+    return { title: year + ' at a glance', bars: bars };
+  }
+
+  // A53: the live line under the setup form. '' unless both values pass the
+  // same checks as A2; uses the A5/A6 rounding. Never an error, saves nothing.
+  function billPreview(ampsRaw, priceRaw, currency) {
+    var amps = parseNumber(ampsRaw);
+    var price = parseNumber(priceRaw);
+    if (!(amps > 0) || !(price > 0) || CURRENCIES.indexOf(currency) === -1) return '';
+    var sub = { amps: amps, pricePerAmp: price, currency: currency };
+    var bill = monthlyBill(sub);
+    if (bill === null) return '';
+    return numberInputValue(amps) + ' A \u00d7 ' + formatPrice(price, currency) +
+      ' = ' + formatMoney(bill, currency);
+  }
+
   var api = {
     STORAGE_KEY: STORAGE_KEY,
     CURRENCIES: CURRENCIES,
@@ -774,6 +882,15 @@
     setRate: setRate,
     combinedTotals: combinedTotals,
     convertedBill: convertedBill,
+    greeting: greeting,
+    billChip: billChip,
+    rateChip: rateChip,
+    paidBadge: paidBadge,
+    payButtonLabel: payButtonLabel,
+    dueRing: dueRing,
+    overdueText: overdueText,
+    yearChart: yearChart,
+    billPreview: billPreview,
     combinedLabel: combinedLabel,
     rateInputValue: rateInputValue,
     hasData: hasData,

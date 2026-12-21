@@ -52,7 +52,22 @@
     // only the controls that need data are hidden.
     $('download-btn').hidden = !AW.hasData(state);
     $('delete-all-btn').hidden = !AW.hasData(state);
+    // R15 (A46): today's date and a greeting above everything.
+    $('today-date').textContent = AW.formatDate(today());
+    $('greeting').textContent = AW.greeting(new Date().getHours());
+    renderBillPreview();
     if (!sub) return;
+
+    // R15 (A48): hero label, chips and the paid badge.
+    $('hero-provider').textContent = sub.provider;
+    $('chip-bill').textContent = AW.billChip(sub);
+    var rateText = AW.rateChip(state.rate);
+    $('chip-rate').textContent = rateText;
+    $('chip-rate').hidden = rateText === '';
+    var badge = AW.paidBadge(today(), state.payments);
+    $('paid-badge-text').textContent = badge;
+    $('paid-badge').hidden = badge === '';
+    $('sum-currency').textContent = sub.currency;
 
     $('sum-provider').textContent = sub.provider;
     $('sum-amps').textContent = String(sub.amps) + ' A';
@@ -86,14 +101,73 @@
     var late = AW.overdue(now, sub, state.payments);
     // R14 (A40): never the green "on track" look next to an overdue warning.
     $('sum-days').classList.toggle('is-late', !!late);
+    // R15 (A49): the countdown and the ring of the cycle left.
+    $('due-count').textContent = String(next.daysUntil);
+    var ring = AW.dueRing(next, sub.billingDay);
+    $('due-ring').setAttribute('stroke-dasharray', (ring ? ring.percent : 0) + ' 100');
+    document.querySelector('.due-card').classList.toggle('is-late', !!late);
+    // A11, R15 (A50): only the text span changes, so the icon stays.
     $('overdue-warning').hidden = !late;
-    if (late) {
-      $('overdue-warning').textContent = 'Overdue: the ' + AW.formatMonth(late.month) +
-        ' bill was due on ' + AW.formatDate(late.date) + ' and is not marked as paid.';
-    }
+    $('overdue-text').textContent = late ? AW.overdueText(late) : '';
+
+    renderYearChart(sub);
 
     renderPayForm(now);
     renderPayments();
+  }
+
+  // R15 (A51): one bar per month of this year. Heights come from logic.js;
+  // style.height is set through the CSSOM (allowed by the CSP).
+  function renderYearChart(sub) {
+    var chart = AW.yearChart(today().y, sub, state.payments);
+    $('year-title').textContent = chart.title;
+    var list = $('year-chart');
+    while (list.firstChild) list.removeChild(list.firstChild);
+    chart.bars.forEach(function (b) {
+      var li = document.createElement('li');
+      li.className = 'bar-col';
+      var bar = document.createElement('span');
+      bar.className = 'bar bar-' + b.status;
+      bar.style.height = b.height + '%';
+      bar.setAttribute('aria-hidden', 'true');
+      var label = document.createElement('span');
+      label.className = 'sr-only';
+      label.textContent = b.label;
+      var short = document.createElement('span');
+      short.className = 'bar-month';
+      short.setAttribute('aria-hidden', 'true');
+      short.textContent = b.short;
+      li.appendChild(bar);
+      li.appendChild(label);
+      li.appendChild(short);
+      list.appendChild(li);
+    });
+  }
+
+  // R15 (A53): amps x price = bill under the setup form, while typing.
+  function renderBillPreview() {
+    $('bill-preview').textContent =
+      AW.billPreview($('amps').value, $('pricePerAmp').value, $('currency').value);
+  }
+
+  // R15 (A48): the pay button names the month chosen.
+  function renderPayButton() {
+    $('pay-btn').textContent = AW.payButtonLabel($('payMonth').value);
+  }
+
+  // R15 (A46): the nav link for the section in the address bar is current.
+  function markCurrentNav() {
+    var links = document.querySelectorAll('.nav a');
+    var hash = window.location.hash;
+    var match = null;
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].getAttribute('href') === hash) match = links[i];
+    }
+    if (!match) match = links[0];
+    for (var j = 0; j < links.length; j++) {
+      if (links[j] === match) links[j].setAttribute('aria-current', 'true');
+      else links[j].removeAttribute('aria-current');
+    }
   }
 
   // ---------- R4: mark a month as paid ----------
@@ -115,6 +189,7 @@
     var keys = choices.map(AW.monthKey);
     if (keep && keys.indexOf(keep) !== -1) select.value = keep;
     else if (def) select.value = AW.monthKey(def);
+    renderPayButton();
 
     $('payCurrency').textContent = sub.currency;
     if (resetPayForm) {
@@ -188,10 +263,16 @@
       var date = document.createElement('span');
       date.className = 'pay-date';
       date.textContent = 'Paid on ' + AW.formatDate(p.paidOn);
+      // R15 (A52): a status pill; LBP amounts get the teal colour.
+      var pill = document.createElement('span');
+      pill.className = 'pill pay-pill';
+      pill.textContent = 'Paid';
+      if (p.currency === 'LBP') amount.classList.add('is-lbp');
       info.appendChild(month);
       info.appendChild(document.createTextNode(' ')); // screen readers: "January 2027 120.00 USD"
       info.appendChild(amount);
       info.appendChild(date);
+      info.appendChild(pill);
       var del = document.createElement('button');
       del.type = 'button';
       del.className = 'btn btn-small btn-danger pay-delete';
@@ -448,6 +529,13 @@
   $('restore-file').addEventListener('change', onRestoreFile);
   $('rate-form').addEventListener('submit', onRateSubmit);
   $('clear-rate-btn').addEventListener('click', clearRate);
+  // R15: display only. These never save or validate anything.
+  $('payMonth').addEventListener('change', renderPayButton);
+  $('amps').addEventListener('input', renderBillPreview);
+  $('pricePerAmp').addEventListener('input', renderBillPreview);
+  $('currency').addEventListener('change', renderBillPreview);
+  window.addEventListener('hashchange', markCurrentNav);
+  markCurrentNav();
 
   // R9 (A26, A27): open without a connection. Relative path so the scope is
   // right both at / locally and at /Project2-AmpWatch/ on GitHub Pages.

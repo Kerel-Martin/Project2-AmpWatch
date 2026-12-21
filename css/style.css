@@ -1,86 +1,351 @@
-/* AmpWatch: mobile first. Works from 320 px wide with no sideways scrolling.
-   Warm, minimal look: cream page, white cards, terracotta accent.
-   Text colours meet WCAG AA contrast on their backgrounds. */
+/* AmpWatch, R15 "Night Grid" (A43-A55): a dark finance-dashboard look.
+   Mobile first: one column with a fixed bottom bar; from 900px a 240px
+   sidebar and a 3-column grid. Works from 320px with no sideways scroll.
+   Text colours meet WCAG AA (4.5:1) on their backgrounds. */
+
+/* A44: self-hosted, so they work offline and nothing loads from another
+   site (A19, A28). Both files are variable fonts. */
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../fonts/space-grotesk-latin.woff2") format("woff2");
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* A43: the palette. */
 :root {
-  --bg: #f5efe6;         /* warm cream page */
-  --card: #ffffff;
-  --ink: #2b2420;        /* warm near-black */
-  --muted: #6b5d52;      /* 6.1:1 on white */
-  --line: #e7ddd1;
-  --field-line: #c9bcae;
-  --accent: #b4532a;     /* terracotta, 5:1 with white text */
-  --accent-hover: #9a4422;
-  --accent-soft: #fbeee6;
-  --accent-ink: #ffffff;
-  --ok: #2f6b3a;
-  --ok-bg: #e5f1e2;
-  --warn: #9a3412;
-  --warn-bg: #fdecd9;
-  --danger: #b42318;
-  --danger-bg: #fdeceb;
-  --focus: #e0892e;
-  --radius: 14px;
-  --radius-sm: 10px;
-  --shadow: 0 1px 2px rgba(74, 48, 26, 0.06), 0 6px 20px rgba(74, 48, 26, 0.07);
-  --space: 14px;
+  --bg: #0B0C10;
+  --card: #14161C;
+  --card-2: #1B1E25;
+  --line: rgba(255,255,255,0.06);
+  --text: #F2F3F5;
+  --muted: #A3A9B4;
+  --accent: #C8F169;
+  --accent-2: #8FE3E0;
+  --danger: #FF8A7A;
+  --hero: linear-gradient(130deg, #E3FB9A 0%, #B6F0A8 45%, #8FE3E0 100%);
+  --ink-dark: #0B0C10;      /* text on the hero and on lime buttons */
+  --btn-2: #252932;         /* secondary buttons, ring track */
+  --field-line: rgba(255,255,255,0.14);
+  --warn: var(--danger);
+  --warn-bg: rgba(255,122,107,0.12);
+  --danger-bg: rgba(255,122,107,0.12);
+  --accent-tint: rgba(200,241,105,0.12);
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-num: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-card: 26px;
+  --radius-btn: 14px;
+  --radius-field: 12px;
+  --gap: 16px;
+  --nav-h: 72px;
 }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: 16px;
+  scroll-padding-bottom: calc(var(--nav-h) + 32px);
+}
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 16px;
+  font-family: var(--font-body);
+  font-size: 14px;
   line-height: 1.5;
-  color: var(--ink);
+  color: var(--text);
   background: var(--bg);
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
+  /* A47: the fixed bottom bar never covers the last card. */
+  padding-bottom: calc(var(--nav-h) + 40px + env(safe-area-inset-bottom, 0px));
 }
 
 [hidden] { display: none !important; }
 
-.top, main, .foot {
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 0 var(--space);
+h1, h2, .big-num, .num, .total-line, .pay-amount, .bill-preview,
+#sum-bill, #sum-bill-converted, #sum-next-due, #sum-year, #due-count,
+.chip, #totals-combined-value {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 
-.top { padding-top: 22px; padding-bottom: 6px; }
-.top h1 { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
-.tagline { margin: 4px 0 16px; color: var(--muted); font-size: 0.95rem; }
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
 
-.foot { color: var(--muted); font-size: 0.85rem; padding-top: 4px; padding-bottom: 28px; text-align: center; }
+/* ---------- sidebar / bottom bar (A46, A47) ---------- */
+
+.sidebar { padding: 18px 16px 0; }
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.logo-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--ink-dark);
+}
+.logo-mark .icon { width: 20px; height: 20px; }
+
+.nav {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  border-radius: 24px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+}
+.nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 6px 4px;
+  border-radius: 16px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+.nav a:hover { color: var(--text); }
+.nav a[aria-current] { color: var(--accent); background: var(--accent-tint); }
+.nav .long, .nav a.nav-wide, .offline-note { display: none; }
+
+/* ---------- main ---------- */
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  padding: 16px;
+  max-width: 1200px;
+}
+main:focus { outline: none; }
+
+.page-head { margin-top: 4px; }
+.today-date { margin: 0; color: var(--muted); font-size: 13px; }
+.greeting {
+  margin: 2px 0 0;
+  font-family: var(--font-num);
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.dashboard, .payments-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.dashboard > *, .payments-grid > * { grid-column: 1 / -1; min-width: 0; }
+
+/* ---------- cards (A45) ---------- */
 
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 18px 16px;
-  margin-bottom: 16px;
+  border-radius: var(--radius-card);
+  padding: 24px;
+  min-width: 0;
 }
-
-.card h2 { margin: 0 0 14px; font-size: 1.1rem; font-weight: 650; letter-spacing: -0.01em; }
-
+.card h2 { margin: 0 0 16px; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
+.card-label {
+  color: var(--muted);
+  font-family: var(--font-body) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  margin: 0 0 12px !important;
+}
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
-.card-head h2 { margin: 0; }
+.card-head h2 { margin: 0 !important; }
 
-/* ---------- forms ---------- */
+.muted { color: var(--muted); margin: 0; }
+
+/* ---------- hero (A48) ---------- */
+
+.hero {
+  background: var(--hero);
+  border: 0;
+  color: var(--ink-dark);
+}
+.hero-label { margin: 0; font-weight: 600; font-size: 13px; color: rgba(11,12,16,0.72); }
+.hero-num {
+  margin: 6px 0 0;
+  font-size: clamp(32px, 12vw, 48px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.bill-converted { margin: 6px 0 0; font-weight: 600; font-size: 14px; color: rgba(11,12,16,0.78); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.chip, .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chip { background: rgba(11,12,16,0.1); color: var(--ink-dark); }
+.pill .icon { width: 14px; height: 14px; stroke-width: 2.5; }
+.pill-dark { background: var(--ink-dark); color: var(--accent); }
+
+.hero-pay { margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(11,12,16,0.14); }
+.hero label { color: rgba(11,12,16,0.75); }
+.hero input, .hero select {
+  background: rgba(255,255,255,0.55);
+  border-color: rgba(11,12,16,0.2);
+  color: var(--ink-dark);
+}
+.hero .error { color: #8a1c10; font-weight: 600; }
+.hero .muted { color: rgba(11,12,16,0.75); }
+.hero .btn-primary {
+  width: 100%;
+  background: var(--ink-dark);
+  border-color: var(--ink-dark);
+  color: var(--accent);
+}
+.hero .btn-primary:hover { background: #1f232b; }
+.hero :focus-visible { outline-color: var(--ink-dark) !important; }
+
+/* ---------- next due + ring (A49) ---------- */
+
+.due-body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.ring { position: relative; width: 104px; height: 104px; flex: none; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 8; }
+.ring-track { stroke: var(--btn-2); }
+.ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.6s ease; }
+.due-card.is-late .ring-fill { stroke: var(--danger); }
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+#due-count { font-size: 28px; font-weight: 700; }
+.ring-unit { margin-top: 4px; font-size: 11px; color: var(--muted); }
+.due-date { margin: 0; font-weight: 600; }
+#sum-next-due { display: block; font-size: 1.05rem; margin-bottom: 6px; }
+
+.due-label { background: var(--accent-tint); color: var(--accent); }
+.due-label.is-today { background: var(--warn-bg); color: var(--warn); }
+/* R14 (A40): next to an overdue warning the label is never "on track". */
+.due-label.is-late { background: var(--warn-bg); color: var(--warn); }
+
+/* ---------- year chart (A51) ---------- */
+
+.year-card { display: flex; flex-direction: column; }
+.year-card .card-head { align-items: flex-start; flex-wrap: wrap; }
+.bill-year { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 auto;
+  min-height: 120px;
+  align-items: end;
+}
+.bar-col { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; height: 100%; min-width: 0; }
+.bar { display: block; width: 100%; min-height: 4px; border-radius: 999px; }
+.bar-usd { background: var(--accent); }
+.bar-lbp { background: var(--accent-2); }
+.bar-unpaid { background: transparent; border: 1.5px solid rgba(163,169,180,0.55); }
+.bar-month { margin-top: 6px; text-align: center; font-size: 10px; color: var(--muted); }
+.legend { margin: 12px 0 0; color: var(--muted); font-size: 11px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: -6px; vertical-align: middle; }
+.key-usd { background: var(--accent); }
+.key-lbp { background: var(--accent-2); }
+.key-unpaid { border: 1.5px solid var(--muted); }
+
+/* ---------- subscription facts ---------- */
+
+.facts { margin: 0; display: grid; grid-template-columns: 1fr; gap: 0; }
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.facts > div:last-child { border-bottom: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; text-align: right; min-width: 0; }
+
+/* R10, R13 (A39): the optional rate, in the subscription card. */
+.rate-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.rate-form .actions { margin-top: 10px; }
+
+/* ---------- banners (A50) ---------- */
+
+.banner { border-radius: 18px; padding: 14px 16px; margin: 0; }
+.banner-error { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger); }
+.banner-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid var(--danger);
+  font-weight: 600;
+}
+
+/* ---------- forms (A53) ---------- */
 
 .field { margin-bottom: 14px; min-width: 0; }
-
-label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.92rem; }
+label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
 
 input, select {
   display: block;
@@ -89,108 +354,68 @@ input, select {
   min-width: 0;
   font: inherit;
   font-size: 16px; /* stops iOS zoom on focus */
-  padding: 10px 12px;
-  min-height: 46px;
-  border: 1px solid var(--field-line);
-  border-radius: var(--radius-sm);
-  background: #fffdfa;
-  color: var(--ink);
+  padding: 10px 14px;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--card-2);
+  color: var(--text);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-
-input::placeholder { color: #9a8b7e; }
-
-input:focus, select:focus, button:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 1px;
-}
+input::placeholder { color: #7d8490; }
 input:focus, select:focus { border-color: var(--accent); }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--danger); }
 
-/* Headings focused from code (after delete all) need no focus ring. */
-h2[tabindex="-1"]:focus { outline: none; }
-
-input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--danger); background: #fffafa; }
-
-.error { color: var(--danger); margin: 6px 0 0; font-size: 0.9rem; }
-
-/* R11 (A33): a hint sits under its field and stays visible when the field is
-   refused, so A34 holds: the error appears as well, never instead. */
-.hint { color: var(--muted); margin: 6px 0 0; font-size: 0.85rem; line-height: 1.35; }
+.error { color: var(--danger); margin: 6px 0 0; font-size: 13px; }
+.hint { color: var(--muted); margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
 
 .row { display: block; }
-
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 
+.bill-preview {
+  margin: 18px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+}
+.bill-preview:empty { display: none; }
+
+/* ---------- buttons (A45, A54) ---------- */
+
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font: inherit;
   font-weight: 600;
-  min-height: 46px;
+  min-height: 44px;
   padding: 10px 18px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--field-line);
-  background: #fff;
-  color: var(--ink);
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  background: var(--btn-2);
+  color: var(--text);
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s;
 }
-.btn:hover { background: #faf5ef; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.btn-small { min-height: 38px; padding: 6px 14px; font-size: 0.9rem; }
-.btn-danger { color: var(--danger); border-color: #e9b4ae; background: #fff; }
-.btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); }
+.btn:hover { background: #2f3440; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--ink-dark); }
+.btn-primary:hover { background: #d6f68a; border-color: #d6f68a; }
+.btn-small { min-height: 44px; padding: 6px 14px; font-size: 13px; }
+.btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover { background: var(--danger-bg); }
 
-/* ---------- summary ---------- */
+/* A54: a visible 2px lime focus ring everywhere. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+h2[tabindex="-1"]:focus { outline: none; }
 
-.facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.facts div { min-width: 0; }
-.facts dt { color: var(--muted); font-size: 0.82rem; }
-.facts dd { margin: 2px 0 0; font-weight: 600; }
-.facts .fact-bill {
-  grid-column: 1 / -1;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-}
-.facts .fact-bill dd { font-size: 1.75rem; line-height: 1.2; color: var(--accent); letter-spacing: -0.01em; }
-.facts .fact-bill dd.bill-year {
-  font-size: 0.85rem;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--muted);
-  letter-spacing: 0;
-}
-.facts .fact-due { grid-column: 1 / -1; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.facts .fact-due dd { font-size: 1.15rem; }
-.due-label {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 1px 10px;
-  border-radius: 999px;
-  background: var(--ok-bg);
-  color: var(--ok);
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-.due-label.is-today { background: var(--warn-bg); color: var(--warn); }
-/* R14 (A40): next to an overdue warning the label is never "on track" green. */
-.due-label.is-late { background: var(--warn-bg); color: var(--warn); }
-/* R13 (A37): the bill at the user's rate, under the yearly estimate. */
-.facts .fact-bill dd.bill-converted { color: var(--ink); font-weight: 600; }
+/* ---------- payments (A52) ---------- */
 
-.banner { border-radius: var(--radius-sm); padding: 12px 14px; margin: 0 0 16px; }
-.banner-error { background: var(--danger-bg); color: var(--danger); border-left: 4px solid var(--danger); }
-.banner-warn { background: var(--warn-bg); color: var(--warn); font-weight: 600; border-left: 4px solid var(--warn); }
-
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-}
-
-/* ---------- payments ---------- */
-
-.muted { color: var(--muted); margin: 0; }
-
+.table-scroll { overflow-x: auto; }
+.pay-head { display: none; }
 .pay-list { list-style: none; margin: 0; padding: 0; }
 .pay-list li {
   display: flex;
@@ -205,42 +430,34 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
 .pay-info { min-width: 0; flex: 1 1 160px; }
 .pay-month { font-weight: 600; white-space: nowrap; }
 /* Phones: amount on its own line under the month, never a stray "·". */
-.pay-amount { display: block; font-weight: 600; color: var(--ok); white-space: nowrap; }
-.pay-date { display: block; color: var(--muted); font-size: 0.85rem; }
+.pay-amount { display: block; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.pay-amount.is-lbp { color: var(--accent-2); }
+.pay-date { display: block; color: var(--muted); font-size: 12px; }
+.pay-pill { margin-top: 6px; background: var(--accent-tint); color: var(--accent); }
+.ta-right { text-align: right; }
 
-.totals {
-  grid-template-columns: 1fr;
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: #faf6f0;
-  border: 1px solid var(--line);
-}
-.totals dd { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.totals-card { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.totals-card dt { color: var(--muted); font-size: 12px; }
+.totals-card dd { margin: 4px 0 0; font-size: 1.2rem; font-weight: 700; }
 .total-line { display: block; }
-
-/* R10, R13 (A39): the optional rate, in the subscription card under the
-   facts, kept visually secondary to the bill. */
-.rate-form { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-.rate-form label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
-.rate-form input { width: 100%; box-sizing: border-box; }
-.rate-form .actions { margin-top: 10px; }
-.facts .totals-combined {
+.totals-combined {
   grid-column: 1 / -1;
-  margin-top: 10px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px dashed var(--line);
 }
-.facts .totals-combined dt { font-size: 0.8rem; }
-.facts .totals-combined dd { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.totals-combined dd { font-size: 1rem; }
 
 .data-actions { margin-top: 14px; }
 /* R14 (A42): one paragraph, one size. */
-.data-help { color: var(--muted); margin: 0; font-size: 0.92rem; line-height: 1.45; }
+.data-help { color: var(--muted); margin: 0; font-size: 13px; line-height: 1.5; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 /* R8: the file input is hidden but still reachable by keyboard and by a
-   screen reader; its <label class="btn"> is what the user sees and clicks.
-   display:none would make the control unreachable, so it is not used. */
+   screen reader; its <label class="btn"> is what the user sees and clicks. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -253,42 +470,147 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--da
   white-space: nowrap;
   border: 0;
 }
-/* a <label> styled as a button needs the box model buttons get for free */
+/* R14 (A42): undo the form-label rule so it matches the buttons beside it. */
 label.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  /* R14 (A42): undo the form-label rule (0.92rem, margin-bottom 6px) so it
-     matches the buttons next to it. */
   margin: 0;
   font-size: inherit;
   line-height: inherit;
   font-weight: 600;
+  color: var(--text);
 }
 .visually-hidden:focus-visible + .btn,
-.visually-hidden:focus + .btn,
-label.btn:focus-within {
-  outline: 2px solid var(--focus);
+.visually-hidden:focus + .btn {
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
-}
-
-/* ---------- laptop ---------- */
+/* ---------- wider phones and tablets ---------- */
 
 @media (min-width: 600px) {
-  :root { --space: 24px; }
-  .top { padding-top: 36px; }
-  .top h1 { font-size: 1.9rem; }
-  .card { padding: 24px; margin-bottom: 20px; }
+  :root { --gap: 20px; }
+  main { padding: 20px 24px; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .facts { grid-template-columns: repeat(4, 1fr); gap: 14px 16px; }
-  .facts.totals { grid-template-columns: 1fr 1fr; }
-  /* Room for month and amount on one line: join them with a dot that
-     screen readers skip (alt text ""). */
-  .pay-amount { display: inline; }
-  .pay-amount::before { content: "·"; content: "·" / ""; margin: 0 6px 0 2px; color: var(--muted); font-weight: 400; }
+  .due-body { flex-direction: row; align-items: center; gap: 16px; }
+  .dashboard > .due-card { grid-column: 1 / 2; }
+  .dashboard > .year-card { grid-column: 2 / 3; }
+
+  /* A52: rows line up under the column headings. */
+  .pay-head, .pay-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.5fr) auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-width: 520px;
+  }
+  .pay-head {
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pay-list li:first-child { border-top: 0; padding-top: 12px; }
+  .pay-info { display: contents; }
+  .pay-month { grid-column: 1; grid-row: 1; }
+  .pay-date { grid-column: 2; grid-row: 1; font-size: 13px; white-space: nowrap; }
+  .pay-pill { grid-column: 3; grid-row: 1; margin: 0; justify-self: start; }
+  .pay-amount { grid-column: 4; grid-row: 1; text-align: right; }
+  .pay-delete { grid-column: 5; grid-row: 1; }
+}
+
+/* ---------- desktop (A46) ---------- */
+
+@media (min-width: 900px) {
+  :root { --gap: 24px; }
+  body {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    padding-bottom: 0;
+  }
+  html { scroll-padding-bottom: 16px; }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding: 28px 18px;
+    border-right: 1px solid var(--line);
+  }
+  .nav {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .nav a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+  }
+  .nav .long { display: inline; }
+  .nav .short { display: none; }
+  .nav a.nav-wide { display: flex; }
+  .offline-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: auto 0 0;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-tint);
+  }
+
+  main { padding: 32px 36px 48px; }
+  .greeting { font-size: 2rem; }
+
+  .dashboard, .payments-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dashboard > .hero { grid-column: 1 / 3; }
+  .dashboard > .due-card { grid-column: 3 / 4; }
+  .dashboard > .year-card { grid-column: 1 / 3; }
+  .dashboard > .sub-card { grid-column: 3 / 4; }
+  .payments-grid > .history-card { grid-column: 1 / 3; }
+  .payments-grid > .totals-card { grid-column: 3 / 4; align-self: start; grid-template-columns: 1fr; }
+
+  .hero { padding: 28px; }
+  .hero-num { font-size: 56px; }
+  .hero .btn-primary { width: auto; }
+  .hero-pay .row { grid-template-columns: 1fr 1fr; }
+  .due-body { flex-direction: column; align-items: flex-start; }
+  .ring { width: 120px; height: 120px; }
+  #due-count { font-size: 32px; }
+  .bars { min-height: 160px; gap: 8px; }
+  .setup-card { max-width: 720px; }
+}
+
+/* A54: no animation for people who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -16,7 +16,7 @@
 // bump matters for the install path, where `addAll` re-fetches through the
 // HTTP cache (GitHub Pages sends max-age=600) and could otherwise re-precache
 // a just-changed file stale.
-var CACHE = 'ampwatch-v4';
+var CACHE = 'ampwatch-v5';
 
 var PRECACHE = [
   './',
@@ -28,6 +28,8 @@ var PRECACHE = [
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'fonts/inter-latin.woff2',
+  'fonts/space-grotesk-latin.woff2',
 ];
 
 self.addEventListener('install', function (event) {

@@ -13,24 +13,38 @@
   <title>AmpWatch: Generator Bill Tracker</title>
   <link rel="icon" href="icons/icon.svg">
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#b4532a">
+  <meta name="theme-color" content="#0B0C10">
   <meta name="description" content="Track your generator subscription: the monthly bill, when it is due and which months you paid.">
   <link rel="stylesheet" href="css/style.css">
   <script src="js/logic.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
-  <header class="top">
-    <h1>⚡ AmpWatch</h1>
-    <p class="tagline">Your generator bill, tracked on this device only.</p>
+  <!-- R15 (A46, A47): sidebar from 900px wide, fixed bottom bar below that.
+       Plain links to the sections; no emoji, stroke icons only (A45). -->
+  <header class="sidebar">
+    <h1 class="logo"><span class="logo-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>AmpWatch</h1>
+    <nav class="nav" aria-label="Main">
+      <a href="#main" aria-current="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span class="long">Dashboard</span><span class="short">Home</span></a>
+      <a href="#payments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="long">Payments</span><span class="short">History</span></a>
+      <a href="#rate-form" class="nav-wide"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h13l-3-3"/><path d="M20 17H7l3 3"/></svg><span class="long">Exchange rate</span></a>
+      <a href="#sub-card"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span class="long">Subscription</span><span class="short">Setup</span></a>
+      <a href="#data"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="long">Backup &amp; data</span><span class="short">Data</span></a>
+    </nav>
+    <p class="offline-note"><span class="dot" aria-hidden="true"></span>Works offline: your data stays in this browser.</p>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
+    <div class="page-head">
+      <p id="today-date" class="today-date"></p>
+      <p id="greeting" class="greeting">Hello</p>
+    </div>
+
     <p id="storage-error" class="banner banner-error" role="alert" hidden></p>
     <p id="app-status" class="sr-only" aria-live="polite"></p>
 
     <!-- R1: set up or edit the subscription -->
-    <section id="setup" class="card" aria-labelledby="setup-title" hidden>
+    <section id="setup" class="card setup-card" aria-labelledby="setup-title" hidden>
       <h2 id="setup-title" tabindex="-1">Set up your subscription</h2>
       <form id="setup-form" novalidate>
         <div class="field">
@@ -76,86 +90,132 @@
           <button type="submit" id="save-btn" class="btn btn-primary">Save subscription</button>
           <button type="button" id="cancel-edit-btn" class="btn" hidden>Cancel</button>
         </div>
+        <!-- R15 (A53): amps x price = bill while typing. Not an error, not
+             announced, and saves nothing: only Save does (A1, A2). -->
+        <p id="bill-preview" class="bill-preview"></p>
       </form>
     </section>
 
-    <!-- R1: the saved subscription -->
-    <section id="summary" class="card" aria-labelledby="summary-title" hidden>
-      <div class="card-head">
-        <h2 id="summary-title">Subscription</h2>
-        <button type="button" id="edit-btn" class="btn btn-small">Edit</button>
+    <!-- R1-R3, R7, R13, R15: the dashboard. Inner cards are <div>s so this
+         stays one <section> (A39 keeps the rate box inside it). -->
+    <section id="summary" class="dashboard" aria-labelledby="summary-title" hidden>
+      <!-- A11, A50: full-width overdue banner above the hero -->
+      <div id="overdue-warning" class="banner banner-warn" role="alert" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="overdue-text"></span>
       </div>
-      <p id="overdue-warning" class="banner banner-warn" role="alert" hidden></p>
-      <dl class="facts">
-        <div class="fact-bill"><dt>Monthly bill</dt><dd id="sum-bill"></dd>
-          <dd id="sum-year" class="bill-year"></dd>
-          <dd id="sum-bill-converted" class="bill-year bill-converted" hidden></dd></div>
-        <div class="fact-due"><dt>Next due date</dt><dd><span id="sum-next-due"></span>
-          <span id="sum-days" class="due-label"></span></dd></div>
-        <div><dt>Provider</dt><dd id="sum-provider"></dd></div>
-        <div><dt>Amps</dt><dd id="sum-amps"></dd></div>
-        <div><dt>Price per amp</dt><dd id="sum-price"></dd></div>
-        <div><dt>Billing day</dt><dd id="sum-day"></dd></div>
-      </dl>
 
-      <!-- R10 (A29), R13 (A39): no rate can be fetched (A19), so the user
-           types their own. It lives in this card so it works before any
-           payment exists. Optional, and only on this device. -->
-      <form id="rate-form" class="rate-form" novalidate>
-        <label for="rate">Exchange rate (LBP per 1 USD), optional</label>
-        <input id="rate" name="rate" type="text" inputmode="decimal"
-               autocomplete="off" placeholder="89000" aria-describedby="rate-error">
-        <p id="rate-error" class="error" role="alert" hidden></p>
-        <div class="actions">
-          <button type="submit" id="rate-btn" class="btn">Save rate</button>
-          <button type="button" id="clear-rate-btn" class="btn">Clear rate</button>
+      <!-- A48: the hero card: bill, chips, paid badge and the pay form (A12-A14) -->
+      <div class="card hero">
+        <p class="hero-label">This month&#8217;s bill<span class="hero-provider"> · <span id="hero-provider"></span></span></p>
+        <p id="sum-bill" class="big-num hero-num"></p>
+        <p id="sum-bill-converted" class="bill-converted" hidden></p>
+        <div class="chips">
+          <span id="chip-bill" class="chip"></span>
+          <span id="chip-rate" class="chip" hidden></span>
+          <span id="paid-badge" class="pill pill-dark" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 5 5 9-10"/></svg><span id="paid-badge-text"></span></span>
         </div>
-      </form>
-      <p id="rate-status" class="sr-only" aria-live="polite"></p>
-    </section>
+        <div id="pay" class="hero-pay" role="group" aria-labelledby="pay-title">
+          <h2 id="pay-title" class="sr-only">Mark a month as paid</h2>
+          <form id="pay-form" novalidate>
+            <div class="row">
+              <div class="field">
+                <label for="payMonth">Month</label>
+                <select id="payMonth" name="payMonth" aria-describedby="payMonth-error"></select>
+                <p id="payMonth-error" class="error" hidden></p>
+              </div>
+              <div class="field">
+                <label for="payAmount">Amount (<span id="payCurrency"></span>)</label>
+                <input id="payAmount" name="payAmount" type="text" inputmode="decimal" autocomplete="off"
+                       aria-describedby="payAmount-error">
+                <p id="payAmount-error" class="error" hidden></p>
+              </div>
+            </div>
+            <p id="pay-form-error" class="error" hidden></p>
+            <div class="actions">
+              <button type="submit" id="pay-btn" class="btn btn-primary btn-hero">Mark as paid</button>
+            </div>
+          </form>
+          <p id="pay-all-paid" class="muted" hidden></p>
+          <p id="pay-status" class="sr-only" aria-live="polite"></p>
+        </div>
+      </div>
 
-    <!-- R4: mark a month as paid -->
-    <section id="pay" class="card" aria-labelledby="pay-title" hidden>
-      <h2 id="pay-title">Mark a month as paid</h2>
-      <form id="pay-form" novalidate>
-        <div class="row">
-          <div class="field">
-            <label for="payMonth">Month</label>
-            <select id="payMonth" name="payMonth" aria-describedby="payMonth-error"></select>
-            <p id="payMonth-error" class="error" hidden></p>
+      <!-- A49: next due date with a ring of the cycle left -->
+      <div class="card due-card">
+        <h2 class="card-label">Next due</h2>
+        <div class="due-body">
+          <div class="ring">
+            <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">
+              <circle class="ring-track" cx="40" cy="40" r="34" pathLength="100"/>
+              <circle id="due-ring" class="ring-fill" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="0 100"/>
+            </svg>
+            <span class="ring-center"><span id="due-count" class="big-num"></span><span class="ring-unit">days left</span></span>
           </div>
-          <div class="field">
-            <label for="payAmount">Amount (<span id="payCurrency"></span>)</label>
-            <input id="payAmount" name="payAmount" type="text" inputmode="decimal" autocomplete="off"
-                   aria-describedby="payAmount-error">
-            <p id="payAmount-error" class="error" hidden></p>
+          <p class="due-date"><span id="sum-next-due"></span>
+            <span id="sum-days" class="due-label pill"></span></p>
+        </div>
+      </div>
+
+      <!-- A51: the year at a glance, with the yearly estimate (A20-A22) -->
+      <div class="card year-card">
+        <div class="card-head">
+          <h2 id="year-title" class="card-label">This year at a glance</h2>
+          <p id="sum-year" class="bill-year"></p>
+        </div>
+        <ol id="year-chart" class="bars"></ol>
+        <p class="legend"><span class="key key-usd"></span>Paid in USD <span class="key key-lbp"></span>Paid in LBP <span class="key key-unpaid"></span>Not paid</p>
+      </div>
+
+      <!-- R1: the subscription, with the rate box (A39) -->
+      <div id="sub-card" class="card sub-card">
+        <div class="card-head">
+          <h2 id="summary-title">Subscription</h2>
+          <button type="button" id="edit-btn" class="btn btn-small">Edit</button>
+        </div>
+        <dl class="facts">
+          <div><dt>Provider</dt><dd id="sum-provider"></dd></div>
+          <div><dt>Amps</dt><dd id="sum-amps" class="num"></dd></div>
+          <div><dt>Price per amp</dt><dd id="sum-price" class="num"></dd></div>
+          <div><dt>Currency</dt><dd id="sum-currency"></dd></div>
+          <div><dt>Billing day</dt><dd id="sum-day" class="num"></dd></div>
+        </dl>
+
+        <!-- R10 (A29), R13 (A39): no rate can be fetched (A19), so the user
+             types their own. Optional, and only on this device. -->
+        <form id="rate-form" class="rate-form" novalidate>
+          <label for="rate">Exchange rate (LBP per 1 USD), optional</label>
+          <input id="rate" name="rate" type="text" inputmode="decimal"
+                 autocomplete="off" placeholder="89000" aria-describedby="rate-error">
+          <p id="rate-error" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" id="rate-btn" class="btn">Save rate</button>
+            <button type="button" id="clear-rate-btn" class="btn">Clear rate</button>
           </div>
-        </div>
-        <p id="pay-form-error" class="error" hidden></p>
-        <div class="actions">
-          <button type="submit" id="pay-btn" class="btn btn-primary">Mark as paid</button>
-        </div>
-      </form>
-      <p id="pay-all-paid" class="muted" hidden></p>
-      <p id="pay-status" class="sr-only" aria-live="polite"></p>
+        </form>
+        <p id="rate-status" class="sr-only" aria-live="polite"></p>
+      </div>
     </section>
 
     <!-- R4 (delete, A15) and R5 (history, A16-A17): payments -->
-    <section id="payments" class="card" aria-labelledby="payments-title" hidden>
-      <h2 id="payments-title">Payments</h2>
-      <dl id="payment-totals" class="facts totals" hidden>
+    <section id="payments" class="payments-grid" aria-labelledby="payments-title" hidden>
+      <div class="card history-card">
+        <h2 id="payments-title">Payment history</h2>
+        <p id="payments-empty" class="muted">No payments yet.</p>
+        <!-- A52: a list laid out as a table; scrolls inside the card if narrow -->
+        <div class="table-scroll">
+          <div class="pay-head" aria-hidden="true"><span>Month</span><span>Paid on</span><span>Status</span><span class="ta-right">Amount</span><span></span></div>
+          <ul id="payment-list" class="pay-list"></ul>
+        </div>
+      </div>
+
+      <dl id="payment-totals" class="card totals-card" hidden>
         <div><dt id="totals-year-label">Paid for this year's bills</dt><dd id="totals-year"></dd></div>
         <div><dt>Paid overall</dt><dd id="totals-overall"></dd></div>
-        <!-- R10 (A30, A31): only ever filled in when the user has typed a
-             rate. With no rate there is nothing here and the per-currency
-             lines above are exactly what A17 asks for. -->
+        <!-- R10 (A30, A31), R13 (A38): only filled in when a rate is set. -->
         <div id="totals-combined" class="totals-combined" hidden>
           <dt id="totals-combined-label"></dt><dd id="totals-combined-value"></dd>
         </div>
       </dl>
-
-      <p id="payments-empty" class="muted">No payments yet.</p>
-      <ul id="payment-list" class="pay-list"></ul>
     </section>
 
     <!-- R6: privacy and reset -->
@@ -178,9 +238,5 @@
       </div>
     </section>
   </main>
-
-  <footer class="foot">
-    <p>No login, no server. Your data stays in this browser.</p>
-  </footer>
 </body>
 </html>

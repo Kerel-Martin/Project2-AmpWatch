@@ -3142,3 +3142,415 @@ describe('R14 A page that does not contradict itself', () => {
     assert.match(rule[1], /margin:\s*0/);
   });
 });
+
+// =====================================================================
+// ---------- R15 UI restyle ("Night Grid"), A43-A55. The display helpers
+// are unit tested like every other figure; the look itself is checked by
+// reading index.html, css/style.css and sw.js like R11-R14 do. ----------
+
+describe('R15 UI restyle', () => {
+  const css = readAppFile('css/style.css');
+  const html = pageHtml();
+
+  // The body of the first top-level block that starts with `head` (balanced braces).
+  function blockAfter(text, head) {
+    const start = text.indexOf(head);
+    assert.ok(start >= 0, 'css should contain ' + head);
+    const open = text.indexOf('{', start);
+    let depth = 0;
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === '{') depth++;
+      else if (text[i] === '}' && --depth === 0) return text.slice(open + 1, i);
+    }
+    assert.fail('unbalanced block after ' + head);
+  }
+
+  // ---------- A46 greeting ----------
+
+  test('test_A46_greeting_follows_the_hour_boundaries', () => {
+    // Given hours on each side of every boundary
+    // When the greeting is asked for
+    // Then morning is 5-11, afternoon 12-17, evening 18-4
+    assert.equal(AW.greeting(4), 'Good evening');
+    assert.equal(AW.greeting(5), 'Good morning');
+    assert.equal(AW.greeting(11), 'Good morning');
+    assert.equal(AW.greeting(12), 'Good afternoon');
+    assert.equal(AW.greeting(17), 'Good afternoon');
+    assert.equal(AW.greeting(18), 'Good evening');
+    assert.equal(AW.greeting(23), 'Good evening');
+    assert.equal(AW.greeting(0), 'Good evening');
+  });
+
+  test('test_A46_greeting_with_bad_input_is_a_plain_hello', () => {
+    // Given hours that are not a whole number 0-23
+    // When / Then the greeting falls back to "Hello" and never throws
+    for (const bad of [-1, 24, 7.5, NaN, '9', null, undefined]) {
+      assert.equal(AW.greeting(bad), 'Hello', 'greeting(' + String(bad) + ')');
+    }
+  });
+
+  // ---------- A48 hero card chips, badge, button ----------
+
+  test('test_A48_bill_chip_shows_amps_times_price', () => {
+    // Given a saved 5 A x 12 USD subscription
+    const sub = savedState().subscription;
+    // When the chip is built / Then it reads amps x price per amp
+    assert.equal(AW.billChip(sub), '5 A \u00d7 12.00 USD');
+    // And with no valid subscription it is empty
+    assert.equal(AW.billChip(null), '');
+    assert.equal(AW.billChip({ amps: 0, pricePerAmp: 12, currency: 'USD' }), '');
+  });
+
+  test('test_A48_rate_chip_shows_the_rate_or_nothing', () => {
+    // Given a rate of 89000 / no rate / a bad rate
+    // When the chip is built / Then it names the rate or is empty
+    assert.equal(AW.rateChip(89000), 'Rate: 89,000 LBP / 1 USD');
+    assert.equal(AW.rateChip(null), '');
+    assert.equal(AW.rateChip(0), '');
+    assert.equal(AW.rateChip(-5), '');
+    assert.equal(AW.rateChip('89000'), '');
+  });
+
+  test('test_A48_paid_badge_only_when_this_month_is_paid', () => {
+    // Given today in December 2026
+    // When December is paid / Then the badge names it
+    const paid = [testPayment({ month: { y: 2026, m: 11 } })];
+    assert.equal(AW.paidBadge(TODAY, paid), 'December 2026 paid');
+    // When only November is paid / Then there is no badge
+    assert.equal(AW.paidBadge(TODAY, [testPayment()]), '');
+    assert.equal(AW.paidBadge(TODAY, []), '');
+    assert.equal(AW.paidBadge(null, paid), '');
+  });
+
+  test('test_A48_pay_button_names_the_chosen_month', () => {
+    // Given a month key from the pay form / When the label is built
+    // Then it reads "Mark <Month> paid", and a bad key falls back
+    assert.equal(AW.payButtonLabel('2026-12'), 'Mark December 2026 paid');
+    assert.equal(AW.payButtonLabel(AW.monthKey({ y: 2027, m: 0 })), 'Mark January 2027 paid');
+    for (const bad of ['', 'abc', '2026-13', '2026-00', null, undefined]) {
+      assert.equal(AW.payButtonLabel(bad), 'Mark as paid', 'key ' + String(bad));
+    }
+  });
+
+  // ---------- A49 due ring ----------
+
+  test('test_A49_due_ring_is_empty_on_the_due_day', () => {
+    // Given today is the billing day (15 December 2026)
+    const today = { y: 2026, m: 11, d: 15 };
+    const next = AW.nextDue(today, savedState().subscription, []);
+    // When / Then 0 days are left: the ring is empty
+    assert.equal(next.daysUntil, 0);
+    assert.deepEqual(AW.dueRing(next, 15), { percent: 0, cycleDays: 30 });
+  });
+
+  test('test_A49_due_ring_is_full_for_a_whole_cycle', () => {
+    // Given the whole cycle (15 Nov -> 15 Dec = 30 days) is left
+    const next = { date: { y: 2026, m: 11, d: 15 }, month: { y: 2026, m: 11 }, daysUntil: 30 };
+    // When / Then the ring is full
+    assert.deepEqual(AW.dueRing(next, 15), { percent: 100, cycleDays: 30 });
+  });
+
+  test('test_A49_due_ring_capped_at_full_when_months_paid_ahead', () => {
+    // Given December and January already paid
+    const payments = [testPayment({ month: { y: 2026, m: 11 } }), testPayment({ id: 'p2', month: { y: 2027, m: 0 } })];
+    const next = AW.nextDue(TODAY, savedState(payments).subscription, payments);
+    assert.ok(next.daysUntil > 31, 'test setup: next due is more than a cycle away');
+    // When / Then the ring is capped at 100
+    assert.equal(AW.dueRing(next, 15).percent, 100);
+  });
+
+  test('test_A49_due_ring_billing_day_31_in_april', () => {
+    // Given billing day 31 and today 10 April 2027 (due 30 April, clipped)
+    const today = { y: 2027, m: 3, d: 10 };
+    const next = AW.nextDue(today, savedState([], { billingDay: '31' }).subscription, []);
+    assert.deepEqual(next.date, { y: 2027, m: 3, d: 30 });
+    // When the ring is worked out
+    const ring = AW.dueRing(next, 31);
+    // Then the cycle is 31 March -> 30 April = 30 days, 20 left
+    assert.equal(ring.cycleDays, 30);
+    assert.equal(ring.percent, Math.round(1000 * 20 / 30) / 10);
+  });
+
+  test('test_A49_due_ring_february_cycles', () => {
+    // Given next due 15 March: cycle from 15 February
+    const mar27 = { date: { y: 2027, m: 2, d: 15 }, month: { y: 2027, m: 2 }, daysUntil: 14 };
+    const mar28 = { date: { y: 2028, m: 2, d: 15 }, month: { y: 2028, m: 2 }, daysUntil: 14 };
+    // When / Then 28 days in 2027, 29 in leap year 2028
+    assert.deepEqual(AW.dueRing(mar27, 15), { percent: 50, cycleDays: 28 });
+    assert.equal(AW.dueRing(mar28, 15).cycleDays, 29);
+    // And billing day 30 due 30 March starts from 28 February (A8 clipping)
+    const day30 = { date: { y: 2027, m: 2, d: 30 }, month: { y: 2027, m: 2 }, daysUntil: 10 };
+    assert.equal(AW.dueRing(day30, 30).cycleDays, 30);
+  });
+
+  test('test_A49_due_ring_null_for_unusable_input', () => {
+    // Given no next due date or a bad billing day / Then there is no ring
+    const next = { date: { y: 2026, m: 11, d: 15 }, month: { y: 2026, m: 11 }, daysUntil: 8 };
+    assert.equal(AW.dueRing(null, 15), null);
+    assert.equal(AW.dueRing({}, 15), null);
+    assert.equal(AW.dueRing(next, 0), null);
+    assert.equal(AW.dueRing(next, 32), null);
+    assert.equal(AW.dueRing(next, 15.5), null);
+    assert.equal(AW.dueRing(next, null), null);
+  });
+
+  // ---------- A50 overdue text ----------
+
+  test('test_A50_overdue_text_singular_and_plural', () => {
+    // Given November due on 15 November, 1 day and 6 days late
+    const late = (n) => ({ month: { y: 2026, m: 10 }, date: { y: 2026, m: 10, d: 15 }, daysLate: n });
+    // When / Then "<Month> bill is N day(s) overdue", with the due date and "not marked as paid"
+    const one = AW.overdueText(late(1));
+    const six = AW.overdueText(late(6));
+    assert.ok(one.startsWith('November 2026 bill is 1 day overdue'), one);
+    assert.ok(six.startsWith('November 2026 bill is 6 days overdue'), six);
+    for (const t of [one, six]) {
+      assert.ok(t.includes('15 November 2026'), 'names the due date');
+      assert.ok(t.includes('not marked as paid'), 'says it is not marked as paid');
+    }
+    assert.equal(AW.overdueText(null), '');
+  });
+
+  test('test_A50_overdue_text_from_the_real_overdue_result', () => {
+    // Given a subscription created in October with November unpaid on 7 December
+    const s = savedState([], {}, { y: 2026, m: 9, d: 1 });
+    const late = AW.overdue(TODAY, s.subscription, []);
+    // Then the text says November is 22 days overdue
+    assert.ok(AW.overdueText(late).startsWith('November 2026 bill is 22 days overdue'));
+  });
+
+  // ---------- A51 year chart ----------
+
+  test('test_A51_year_chart_has_12_bars_and_a_title', () => {
+    // Given a subscription and no payments
+    const chart = AW.yearChart(2026, savedState().subscription, []);
+    // Then there are 12 bars, J..D, titled "<year> at a glance"
+    assert.equal(chart.title, '2026 at a glance');
+    assert.equal(chart.bars.length, 12);
+    assert.equal(chart.bars.map((b) => b.short).join(''), 'JFMAMJJASOND');
+    assert.ok(chart.bars.every((b, i) => b.month.y === 2026 && b.month.m === i));
+  });
+
+  test('test_A51_unpaid_bar_is_at_the_current_bill', () => {
+    // Given a 60 USD bill and nothing paid
+    const chart = AW.yearChart(2026, savedState().subscription, []);
+    // Then every bar is unpaid, at 60 USD, full height
+    for (const b of chart.bars) {
+      assert.equal(b.status, 'unpaid');
+      assert.equal(b.amount, 60);
+      assert.equal(b.currency, 'USD');
+      assert.equal(b.height, 100);
+      assert.ok(b.label.endsWith('not paid'));
+    }
+  });
+
+  test('test_A51_usd_and_lbp_heights_scaled_separately', () => {
+    // Given March paid 30 USD, April paid 120 USD, May paid 5,000,000 LBP
+    const payments = [
+      testPayment({ id: 'a', month: { y: 2026, m: 2 }, amount: 30 }),
+      testPayment({ id: 'b', month: { y: 2026, m: 3 }, amount: 120 }),
+      testPayment({ id: 'c', month: { y: 2026, m: 4 }, amount: 5000000, currency: 'LBP' }),
+    ];
+    const bars = AW.yearChart(2026, savedState(payments).subscription, payments).bars;
+    // Then USD bars compare with USD only, LBP with LBP only
+    assert.equal(bars[2].status, 'usd');
+    assert.equal(bars[3].status, 'usd');
+    assert.equal(bars[4].status, 'lbp');
+    assert.equal(bars[3].height, 100);
+    assert.equal(bars[2].height, 25);
+    assert.equal(bars[4].height, 100, 'the only LBP bar is full even though its number is huge');
+    assert.equal(bars[0].height, 50, 'unpaid 60 USD against 120 USD');
+    assert.ok(bars[4].label.includes('paid 5,000,000 LBP'));
+  });
+
+  test('test_A51_payment_in_another_year_is_ignored', () => {
+    // Given March 2025 paid
+    const payments = [testPayment({ month: { y: 2025, m: 2 }, amount: 999 })];
+    // When the 2026 chart is built / Then March 2026 is still unpaid
+    const bars = AW.yearChart(2026, savedState(payments).subscription, payments).bars;
+    assert.equal(bars[2].status, 'unpaid');
+    assert.ok(bars.every((b) => b.status === 'unpaid' && b.height === 100));
+  });
+
+  test('test_A51_year_chart_with_no_subscription_or_bad_payments', () => {
+    // Given no subscription and a payments value that is not a list
+    const chart = AW.yearChart(2026, null, 'not a list');
+    // Then 12 flat unpaid bars, no crash
+    assert.equal(chart.bars.length, 12);
+    assert.ok(chart.bars.every((b) => b.status === 'unpaid' && b.height === 0 && b.amount === null));
+  });
+
+  // ---------- A53 bill preview ----------
+
+  test('test_A53_bill_preview_shows_amps_times_price_equals_bill', () => {
+    // Given 2.5 A at 3.33 USD (A6 rounding)
+    const usd = AW.billPreview('2.5', '3.33', 'USD');
+    // Then "2.5 A x 3.33 USD = 8.33 USD"
+    assert.ok(usd.includes('='), usd);
+    assert.ok(usd.includes('8.33 USD'), usd);
+    assert.ok(usd.startsWith('2.5 A \u00d7 3.33 USD'), usd);
+    // And an LBP bill is whole pounds
+    const lbp = AW.billPreview('60', '9000000', 'LBP');
+    assert.ok(lbp.endsWith('= 540,000,000 LBP'), lbp);
+  });
+
+  test('test_A53_bill_preview_empty_while_a_value_is_not_valid', () => {
+    // Given values the form would refuse / Then the line is empty, never an error
+    const big = '9'.repeat(200);
+    const cases = [
+      ['0', '12', 'USD'], ['5', '0', 'USD'], ['-5', '12', 'USD'], ['5', '-12', 'USD'],
+      ['', '12', 'USD'], ['5', '', 'USD'], ['abc', '12', 'USD'], ['5', 'twelve', 'USD'],
+      ['5', '12', 'EUR'], ['5', '12', ''], [big, big, 'USD'], ['9'.repeat(400), '1', 'USD'],
+      [null, undefined, 'USD'],
+    ];
+    for (const [a, p, c] of cases) {
+      assert.equal(AW.billPreview(a, p, c), '', JSON.stringify([a, p, c]));
+    }
+  });
+
+  test('test_A53_bill_preview_saves_nothing', () => {
+    // Given a saved state and its stored form
+    const state = savedState();
+    const stored = AW.serializeState(state);
+    const form = validForm({ amps: '7' });
+    const formCopy = JSON.stringify(form);
+    // When the preview is worked out twice
+    const a = AW.billPreview(form.amps, form.pricePerAmp, form.currency);
+    const b = AW.billPreview(form.amps, form.pricePerAmp, form.currency);
+    // Then it is pure: same output, inputs and state untouched
+    assert.equal(a, b);
+    assert.equal(a, '7 A \u00d7 12.00 USD = 84.00 USD');
+    assert.equal(JSON.stringify(form), formCopy);
+    assert.equal(AW.serializeState(state), stored);
+    assert.deepEqual(AW.parseState(stored), AW.parseState(AW.serializeState(state)));
+  });
+
+  // ---------- static checks ----------
+
+  test('test_A43_root_has_the_ten_colour_variables', () => {
+    // Given the stylesheet's :root block
+    const root = blockAfter(css, ':root {');
+    // Then every colour from the brief is there with its exact value
+    const want = {
+      '--bg': '#0B0C10', '--card': '#14161C', '--card-2': '#1B1E25',
+      '--line': 'rgba(255,255,255,0.06)', '--text': '#F2F3F5', '--muted': '#A3A9B4',
+      '--accent': '#C8F169', '--accent-2': '#8FE3E0', '--danger': '#FF8A7A',
+      '--hero': 'linear-gradient(130deg, #E3FB9A 0%, #B6F0A8 45%, #8FE3E0 100%)',
+    };
+    for (const [name, value] of Object.entries(want)) {
+      const m = root.match(new RegExp('(?:^|[\\s;])' + name + ':\\s*([^;]+);'));
+      assert.ok(m, ':root should set ' + name);
+      assert.equal(m[1].trim().replace(/\s+/g, ' ').toLowerCase(), value.toLowerCase(), name);
+    }
+  });
+
+  test('test_A44_fonts_are_self_hosted_and_precached', () => {
+    // Given the @font-face rules
+    const faces = css.match(/@font-face\s*\{[^}]*\}/g) || [];
+    assert.equal(faces.length, 2, 'two @font-face rules');
+    const sw = readAppFile('sw.js');
+    for (const face of faces) {
+      // Then each points at a relative woff2 in fonts/
+      const m = face.match(/url\(\s*["']?(\.\.\/fonts\/[^"')]+\.woff2)["']?\s*\)/);
+      assert.ok(m, 'relative ../fonts/*.woff2 url: ' + face);
+      const rel = m[1].replace('../', '');
+      assert.ok(fs.existsSync(path.join(__dirname, '..', rel)), rel + ' exists');
+      assert.ok(fs.statSync(path.join(__dirname, '..', rel)).size > 1000, rel + ' is a real font file');
+      // And the service worker precaches it
+      assert.ok(sw.includes("'" + rel + "'"), 'sw.js PRECACHE has ' + rel);
+    }
+    assert.match(css, /font-family:\s*"Inter"/);
+    assert.match(css, /font-family:\s*"Space Grotesk"/);
+    assert.match(css, /system-ui/);
+    // And no file asks Google Fonts for anything
+    for (const f of scannedFiles()) {
+      assert.doesNotMatch(readAppFile(f), /fonts\.googleapis|fonts\.gstatic/, f);
+    }
+  });
+
+  test('test_A44_numbers_use_space_grotesk_tabular', () => {
+    // Given the rule that sets the number font / Then it uses tabular numbers
+    assert.match(css, /font-family:\s*var\(--font-num\);\s*font-variant-numeric:\s*tabular-nums/);
+    assert.match(css, /--font-num:\s*"Space Grotesk"/);
+  });
+
+  test('test_A45_buttons_are_44px_radius_14_and_no_emoji', () => {
+    // Given the .btn rule
+    const btn = blockAfter(css, '\n.btn {');
+    // Then it is at least 44px tall, radius 14px, weight 600
+    const h = btn.match(/min-height:\s*(\d+)px/);
+    assert.ok(h && Number(h[1]) >= 44, '.btn min-height >= 44px');
+    assert.match(btn, /border-radius:\s*var\(--radius-btn\)/);
+    assert.match(css, /--radius-btn:\s*14px/);
+    assert.match(btn, /font-weight:\s*600/);
+    // And index.html has no emoji (icons are SVG)
+    assert.doesNotMatch(html, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+  });
+
+  test('test_A46_sidebar_240px_with_five_links', () => {
+    // Given the nav in index.html
+    const nav = html.match(/<nav\b[^>]*class="nav"[^>]*>([\s\S]*?)<\/nav>/);
+    assert.ok(nav, 'index.html has the nav');
+    // Then it has 5 links to the dashboard sections
+    const links = nav[1].match(/<a\b[^>]*>/g) || [];
+    assert.equal(links.length, 5);
+    const text = nav[1].replace(/<[^>]+>/g, ' ');
+    for (const w of ['Dashboard', 'Payments', 'Exchange rate', 'Subscription', 'Backup &amp; data']) {
+      assert.ok(text.includes(w), 'nav has ' + w);
+    }
+    // And from 900px the layout has a 240px sidebar column
+    const desk = blockAfter(css, '@media (min-width: 900px)');
+    assert.match(desk, /grid-template-columns:\s*240px/);
+    assert.ok(html.includes('Works offline: your data stays in this browser.'), 'offline note');
+  });
+
+  test('test_A47_body_has_bottom_padding_for_the_bottom_nav', () => {
+    // Given the phone styles (outside the desktop media query)
+    const body = blockAfter(css, '\nbody {');
+    // Then the body is padded at the bottom, and the nav is fixed
+    assert.match(body, /padding-bottom:\s*calc\(var\(--nav-h\)/);
+    assert.match(blockAfter(css, '\n.nav {'), /position:\s*fixed/);
+  });
+
+  test('test_A50_overdue_banner_is_an_alert_with_an_icon', () => {
+    // Given #overdue-warning
+    const tag = openingTag(html, 'overdue-warning');
+    // Then it has role="alert" and contains an svg icon
+    assert.match(tag.attrs, /\srole="alert"/);
+    const after = html.slice(tag.start, html.indexOf('</div>', tag.start));
+    assert.match(after, /<svg\b/);
+  });
+
+  test('test_A54_reduced_motion_and_focus_ring', () => {
+    // Given the reduced-motion block
+    const rm = blockAfter(css, '@media (prefers-reduced-motion: reduce)');
+    // Then animations and transitions are off
+    assert.match(rm, /animation:\s*none/);
+    assert.match(rm, /transition:\s*none/);
+    // And focus shows a 2px lime outline
+    assert.match(css, /:focus-visible\s*\{\s*outline:\s*2px solid var\(--accent\)/);
+  });
+
+  test('test_A55_every_old_id_still_exists', (t) => {
+    // Given the ids of the last committed index.html
+    let old;
+    try {
+      old = require('node:child_process').execSync('git show HEAD:index.html',
+        { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      t.skip('git is not available');
+      return;
+    }
+    const ids = [...old.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(ids.length > 20, 'test setup: found the old ids');
+    // Then each is still in the new page
+    const missing = ids.filter((id) => !html.includes('id="' + id + '"'));
+    assert.deepEqual(missing, []);
+  });
+
+  test('test_A19_svg_icons_need_no_outside_namespace', () => {
+    // Given the inline svg icons / Then no xmlns url and no createElementNS
+    assert.doesNotMatch(html, /xmlns/);
+    for (const f of appJsFiles()) assert.doesNotMatch(readAppFile(f), /createElementNS/, f);
+  });
+});
