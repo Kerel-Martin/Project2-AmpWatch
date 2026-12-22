@@ -1,63 +1,8 @@
 # USER_TESTING.md — testing AmpWatch with users
 
-- **Part 1 — Real users:** the evidence Milestone 3 asks for (10+ people
-  outside the class).
-- **Part 2 — Persona walkthroughs:** our earlier dry run. These are not real
-  users and are not counted as them.
+These are persona walkthroughs, our earlier dry run.
 
-# Part 1 — Real users
-
-## How to run it
-
-1. Send the live link to people **outside the class** who pay a generator
-   subscription: family, neighbours, the building, friends' parents.
-2. Ask them to do the five tasks below on their own phone, then fill in the
-   feedback form (a Google Form, made from the questions below).
-3. Where you can, sit with them and note where they stop or hesitate. That is
-   the finding, not their final opinion.
-
-**Privacy rule:** the form asks for **no names, phone numbers, emails or
-passwords**. People are U1, U2… here (U for real users; P1–P10 in Part 2 are personas). Screenshots are cropped so no name,
-number or chat is visible.
-
-## Feedback form questions
-
-1. Do you pay a generator subscription? (Yes / No)
-2. What device did you use? (Android phone / iPhone / Tablet / Laptop)
-3. Which currency do you pay in? (USD / LBP / Both)
-4. Could you set up your subscription without help? (Yes / With help / No)
-5. Could you tell how much you owe this month and when it is due? (Yes / No)
-6. Could you mark a month as paid? (Yes / No)
-7. Was anything unclear? (text)
-8. Is there a number you wanted that is missing? (text)
-9. Would you use it next month? (Yes / Maybe / No)
-10. What would you remove? (text)
-
-## Evidence checklist (for the report appendix)
-
-- [ ] Number of responses (screenshot of the Google Form summary page)
-- [ ] Charts for Q4, Q5, Q6 and Q9 from the form
-- [ ] 2–3 screenshots of the app on a real user's phone (no personal data)
-- [ ] The table below filled in
-- [ ] At least one change made because of what they said, written into
-      `SPEC.md` first
-
-## Results
-
-| # | Device | Currency | Set up alone? | Would use next month? | What they said |
-|---|---|---|---|---|---|
-| U1 | | | | | |
-| U2 | | | | | |
-| U3 | | | | | |
-| U4 | | | | | |
-| U5 | | | | | |
-| U6 | | | | | |
-| U7 | | | | | |
-| U8 | | | | | |
-| U9 | | | | | |
-| U10 | | | | | |
-
-# Part 2 — Persona walkthroughs (dry run, not real users)
+# Persona walkthroughs
 
 ## Method
 

@@ -66,9 +66,8 @@ written into `SPEC.md` with acceptance criteria *before* any code.
 ### 3.1 Real users
 
 > **To fill in before submitting.** Milestone 3 needs at least 10 people
-> outside the class. The method, the feedback form and the evidence checklist
-> are in `USER_TESTING.md`, Part 1. Replace this box with the table below,
-> filled from the form results.
+> outside the class. Replace this box with the table below,
+> filled from the feedback form results.
 
 | Evidence | Result |
 |---|---|
@@ -81,8 +80,7 @@ written into `SPEC.md` with acceptance criteria *before* any code.
 ### 3.2 Earlier walkthroughs, and what we changed
 
 Before the real sessions we ran ten persona walkthroughs of the live app against
-five fixed tasks (`USER_TESTING.md`, Part 2). They are **not** real users and
-are not counted as such; they were how we found the first problems.
+five fixed tasks (`USER_TESTING.md`). They were how we found the first problems.
 
 | Finding | Of 10 | What we did |
 |---|---|---|
